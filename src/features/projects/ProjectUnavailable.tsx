@@ -27,7 +27,7 @@ export function ProjectUnavailable({
     return (
       <section
         role="status"
-        className="card mx-auto mt-6 flex max-w-md flex-col items-center px-6 py-12 text-center"
+        className="card flex min-h-[60vh] w-full flex-col items-center justify-center px-6 py-12 text-center"
       >
         <Loader2
           className="size-6 animate-spin text-neutral-400"
@@ -42,7 +42,7 @@ export function ProjectUnavailable({
   return (
     <section
       role="alert"
-      className="card mx-auto mt-6 flex max-w-md flex-col items-center px-6 py-10 text-center"
+      className="card flex min-h-[60vh] w-full flex-col items-center justify-center px-6 py-12 text-center"
     >
       <span className="grid size-12 place-items-center rounded-2xl bg-neutral-100 text-neutral-700">
         <Icon className="size-5" aria-hidden="true" />
