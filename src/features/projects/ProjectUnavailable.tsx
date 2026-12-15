@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 const buttonBase =
-  "flex h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors sm:w-auto";
+  "flex h-9 w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors sm:w-auto";
 const primaryButton = `${buttonBase} bg-neutral-900 text-white hover:bg-neutral-800`;
 const secondaryButton = `${buttonBase} border border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50`;
 
@@ -74,11 +74,11 @@ export function ProjectUnavailable({
           : "Something went wrong while loading the project. Check your connection and try again."}
       </p>
 
-      <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:justify-center">
+      <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:justify-center">
         {missing ? (
           <>
             <button type="button" onClick={onBack} className={primaryButton}>
-              <ArrowLeft className="size-4" aria-hidden="true" />
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
               Back to projects
             </button>
             <button
@@ -86,18 +86,18 @@ export function ProjectUnavailable({
               onClick={onDashboard}
               className={secondaryButton}
             >
-              <LayoutDashboard className="size-4" aria-hidden="true" />
+              <LayoutDashboard className="size-3.5" aria-hidden="true" />
               Go to dashboard
             </button>
           </>
         ) : (
           <>
             <button type="button" onClick={onRetry} className={primaryButton}>
-              <RotateCw className="size-4" aria-hidden="true" />
+              <RotateCw className="size-3.5" aria-hidden="true" />
               Try again
             </button>
             <button type="button" onClick={onBack} className={secondaryButton}>
-              <ArrowLeft className="size-4" aria-hidden="true" />
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
               Back to projects
             </button>
           </>
