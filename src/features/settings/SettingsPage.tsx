@@ -19,6 +19,7 @@ import {
   UserPlus,
   Trash2,
 } from "lucide-react";
+import type { SettingsTab } from "@/lib/appRoutes";
 
 const demoMembers: CompanyMember[] = [
   ["Amelia Foster", "amelia.foster@example.test", "Bid manager", "AF"],
@@ -33,10 +34,21 @@ const demoMembers: CompanyMember[] = [
   ["Henry Evans", "henry.evans@example.test", "Viewer", "HE"],
 ];
 
-export function SettingsPage() {
+export function SettingsPage({
+  tab: urlTab,
+  onTab,
+}: {
+  /** The open tab; it comes from the URL (/settings[/{tab}]). */
+  tab: SettingsTab;
+  onTab: (tab: SettingsTab) => void;
+}) {
   const { can } = useRoleAccess();
   const [, refreshRoles] = useState(0);
-  const [tab, setTab] = useState("Members & roles");
+  // Company and Billing are only for people who can manage members.
+  const tab =
+    (urlTab === "Company" || urlTab === "Billing") && !can("manageMembers")
+      ? "Members & roles"
+      : urlTab;
   const [inviteOpen, setInviteOpen] = useState(false);
   const [members, setMembers] = useState(readCompanyMembers);
   useEffect(() => {
@@ -77,7 +89,7 @@ export function SettingsPage() {
           ].map(([name, Icon]) => (
             <button
               key={name as string}
-              onClick={() => setTab(name as string)}
+              onClick={() => onTab(name as SettingsTab)}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[11px] font-semibold transition-colors ${tab === name ? "bg-neutral-950 text-white" : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"}`}
             >
               <Icon className="size-4" />

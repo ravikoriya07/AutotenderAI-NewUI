@@ -29,11 +29,25 @@ export const accountTabPaths = {
 
 export type AccountTab = keyof typeof accountTabPaths;
 
-function accountTabForPath(path: string): AccountTab | null {
-  const match = Object.entries(accountTabPaths).find(
-    ([, value]) => value === path,
+// The tabs on the Settings page; Members & roles is /settings itself.
+export const settingsTabPaths = {
+  "Members & roles": "/settings",
+  Company: "/settings/company",
+  Security: "/settings/security",
+  Notifications: "/settings/notifications",
+  Billing: "/settings/billing",
+} as const;
+
+export type SettingsTab = keyof typeof settingsTabPaths;
+
+function tabForPath<Tab extends string>(
+  paths: Record<Tab, string>,
+  path: string,
+): Tab | null {
+  const match = (Object.keys(paths) as Tab[]).find(
+    (tab) => paths[tab] === path,
   );
-  return match ? (match[0] as AccountTab) : null;
+  return match ?? null;
 }
 
 // Project ids are job ids (UUIDs) or local ids: letters, digits, - and _ only.
@@ -88,6 +102,7 @@ export type AppLocation = {
   projectId?: string;
   projectSection?: ProjectSection;
   accountTab?: AccountTab;
+  settingsTab?: SettingsTab;
 };
 
 /** The page (and project, for /projects/{id}) a URL path shows, or null. */
@@ -95,8 +110,10 @@ export function locationForPath(pathname: string): AppLocation | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const page = pageForPath(path);
   if (page) return { page };
-  const accountTab = accountTabForPath(path);
+  const accountTab = tabForPath(accountTabPaths, path);
   if (accountTab) return { page: "Account", accountTab };
+  const settingsTab = tabForPath(settingsTabPaths, path);
+  if (settingsTab) return { page: "Settings", settingsTab };
   const [, project, section] =
     /^\/projects\/([^/]+)(?:\/([^/]+(?:\/[^/]+)?))?$/.exec(path) ?? [];
   if (!project || !isProjectId(project)) return null;
@@ -116,9 +133,9 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
   if (!location) return null;
   if (location.projectId)
     return projectPath(location.projectId, location.projectSection);
-  return location.accountTab
-    ? accountTabPaths[location.accountTab]
-    : appPagePaths[location.page];
+  if (location.accountTab) return accountTabPaths[location.accountTab];
+  if (location.settingsTab) return settingsTabPaths[location.settingsTab];
+  return appPagePaths[location.page];
 }
 
 /** /login or /register, carrying the page to return to when it is safe. */

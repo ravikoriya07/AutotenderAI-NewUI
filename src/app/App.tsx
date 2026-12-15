@@ -31,7 +31,9 @@ import {
   type AppPage,
   accountTabPaths,
   isProjectTab,
+  settingsTabPaths,
   type AccountTab,
+  type SettingsTab,
   type ProjectSection,
 } from "@/lib/appRoutes";
 
@@ -121,6 +123,17 @@ export function App() {
     window.history.pushState(null, "", accountTabPaths[tab]);
     setAccountTab(tab);
   };
+  // The Settings tab in the URL (/settings[/{tab}]).
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(
+    () =>
+      locationForPath(window.location.pathname)?.settingsTab ??
+      "Members & roles",
+  );
+  const showSettingsTab = (tab: SettingsTab) => {
+    if (tab === settingsTab) return;
+    window.history.pushState(null, "", settingsTabPaths[tab]);
+    setSettingsTab(tab);
+  };
   // A project opened from the list remembers, in each of its history entries,
   // how many steps Back the list is (listDepth), so closing it can go Back to
   // that list instead of adding a new history entry.
@@ -134,6 +147,7 @@ export function App() {
       () => {
         setOpenProject(null);
         setAccountTab("Profile");
+        setSettingsTab("Members & roles");
         setPage(target);
       },
       pageOrder.indexOf(target) < pageOrder.indexOf(page) ? "back" : "forward",
@@ -229,6 +243,7 @@ export function App() {
               : null,
           );
           setAccountTab(location.accountTab ?? "Profile");
+          setSettingsTab(location.settingsTab ?? "Members & roles");
           setPage(target);
         },
         closing || pageOrder.indexOf(target) < pageOrder.indexOf(from.page)
@@ -251,8 +266,10 @@ export function App() {
     document.title =
       page === "Account" && accountTab !== "Profile"
         ? `${accountTab} · Account · AutoTender AI`
-        : `${page} · AutoTender AI`;
-  }, [page, openProject, accountTab]);
+        : page === "Settings" && settingsTab !== "Members & roles"
+          ? `${settingsTab} · Settings · AutoTender AI`
+          : `${page} · AutoTender AI`;
+  }, [page, openProject, accountTab, settingsTab]);
   const [dark, setDark] = useState(
     () => localStorage.getItem("autotender-theme") === "dark",
   );
@@ -378,7 +395,7 @@ export function App() {
                   <Analytics />
                 </Suspense>
               ) : page === "Settings" ? (
-                <SettingsPage />
+                <SettingsPage tab={settingsTab} onTab={showSettingsTab} />
               ) : page === "Account" ? (
                 <AccountSettings tab={accountTab} onTab={showAccountTab} />
               ) : null}
