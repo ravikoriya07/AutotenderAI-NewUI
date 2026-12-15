@@ -7,6 +7,11 @@ import { reportRows, savedSummaryFacts } from "./reports";
 import { tenderProgress } from "../estimating/work";
 import { TenderLessons } from "./TenderLessons";
 import { useRoleAccess } from "../settings/roleAccess";
+import { useProjectList } from "./useProjectList";
+import type {
+  ProjectListItem,
+  ProjectListStatus,
+} from "../../services/projectService";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -94,9 +99,36 @@ const priorityClass: Record<Priority, string> = {
   High: "bg-blue-50 text-blue-700",
   Urgent: "bg-rose-50 text-rose-700",
 };
-const projectsPageSize = 12;
-// Test data loads instantly; this pause shows the loader the way an API call will.
-const projectsLoadDelay = 700;
+const projectDateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+function formatProjectValue(value: number | null) {
+  if (value === null) return "";
+  if (value >= 1_000_000) return `£${Number((value / 1_000_000).toFixed(1))}m`;
+  if (value >= 1_000) return `£${Math.round(value / 1_000)}k`;
+  return `£${value}`;
+}
+// Only list fields exist in the API so far; the rest of the tender stays empty.
+function listItemTender(item: ProjectListItem): Tender {
+  return {
+    id: item.id,
+    title: item.title,
+    client: item.client ?? "",
+    value: formatProjectValue(item.value),
+    deadline: item.submissionDate
+      ? projectDateFormat.format(new Date(`${item.submissionDate}T00:00:00Z`))
+      : "",
+    status: item.status,
+    priority: item.priority,
+    outcome: item.outcome ?? undefined,
+    scope: "",
+    participants: "",
+    files: [],
+  };
+}
 export function Projects({
   archived = false,
   initialProjectId,
@@ -118,12 +150,14 @@ export function Projects({
   const outcomeFilters = ["All", "Won", "Lost"] as const;
   const [outcomeFilter, setOutcomeFilter] =
     useState<(typeof outcomeFilters)[number]>("All");
-  // A filter change starts the list again from the first page.
-  const listKey = archived ? `completed-${outcomeFilter}` : filter;
-  const [shown, setShown] = useState({ key: listKey, count: projectsPageSize });
-  if (shown.key !== listKey)
-    setShown({ key: listKey, count: projectsPageSize });
-  const visibleCount = shown.key === listKey ? shown.count : projectsPageSize;
+  const projectList = useProjectList(
+    archived
+      ? "Completed"
+      : filter === "All"
+        ? "active"
+        : (filter as ProjectListStatus),
+    archived && outcomeFilter !== "All" ? outcomeFilter : undefined,
+  );
   const [priorities, setPriorities] = useState(readSamplePriorities);
   const [sampleResults, setSampleResults] = useState(readSampleResults);
   const [tenders, setTenders] = useState(readTenders);
@@ -174,84 +208,92 @@ export function Projects({
         priority={activeTender.priority ?? "Medium"}
         team={participantLines(activeTender.participants).length}
         tender={activeTender}
-        onSaveTender={(updated) => {
-          if (
-            updated.status === "Completed" &&
-            updated.outcome !== "Won" &&
-            updated.outcome !== "Lost"
-          )
-            return false;
-          const previous = activeTender;
-          if (
-            updated.outcomeAttachment !== previous.outcomeAttachment &&
-            (!can("editProjects") || !can("manageDocuments"))
-          )
-            return false;
-          if (
-            updated.progress !== previous.progress &&
-            (!can("editProjects") || !isTenderProgress(updated.progress))
-          )
-            return false;
-          if (
-            (
-              [
-                "title",
-                "client",
-                "value",
-                "deadline",
-                "scope",
-                "priceQuality",
-                "socialValue",
-                "status",
-                "outcome",
-                "lossFeedback",
-                "outcomeNotes",
-                "estimating",
-              ] as const
-            ).some((key) => updated[key] !== previous[key]) &&
-            !can("editProjects")
-          )
-            return false;
-          if (updated.priority !== previous.priority && !can("changePriority"))
-            return false;
-          if (updated.updates !== previous.updates && !can("postUpdates"))
-            return false;
-          if (
-            (updated.participants !== previous.participants ||
-              updated.teamMemberEmails !== previous.teamMemberEmails) &&
-            !can("manageTeams")
-          )
-            return false;
-          if (
-            (updated.files !== previous.files ||
-              updated.registers?.documentChecklist !==
-                previous.registers?.documentChecklist) &&
-            !can("manageDocuments")
-          )
-            return false;
-          if (
-            updated.registers?.contractTerms !==
-              previous.registers?.contractTerms &&
-            !can("reviewContracts")
-          )
-            return false;
-          if (
-            updated.registers?.suppliers !== previous.registers?.suppliers &&
-            !can("manageSuppliers")
-          )
-            return false;
-          const next = tenders.map((item) =>
-            item.id === updated.id ? updated : item,
-          );
-          try {
-            localStorage.setItem(tenderStorageKey, JSON.stringify(next));
-          } catch {
-            return false;
-          }
-          setTenders(next);
-          setActiveTender(updated);
-          return true;
-        }}
+        onSaveTender={
+          tenders.some(({ id }) => id === activeTender.id)
+            ? (updated) => {
+                if (
+                  updated.status === "Completed" &&
+                  updated.outcome !== "Won" &&
+                  updated.outcome !== "Lost"
+                )
+                  return false;
+                const previous = activeTender;
+                if (
+                  updated.outcomeAttachment !== previous.outcomeAttachment &&
+                  (!can("editProjects") || !can("manageDocuments"))
+                )
+                  return false;
+                if (
+                  updated.progress !== previous.progress &&
+                  (!can("editProjects") || !isTenderProgress(updated.progress))
+                )
+                  return false;
+                if (
+                  (
+                    [
+                      "title",
+                      "client",
+                      "value",
+                      "deadline",
+                      "scope",
+                      "priceQuality",
+                      "socialValue",
+                      "status",
+                      "outcome",
+                      "lossFeedback",
+                      "outcomeNotes",
+                      "estimating",
+                    ] as const
+                  ).some((key) => updated[key] !== previous[key]) &&
+                  !can("editProjects")
+                )
+                  return false;
+                if (
+                  updated.priority !== previous.priority &&
+                  !can("changePriority")
+                )
+                  return false;
+                if (updated.updates !== previous.updates && !can("postUpdates"))
+                  return false;
+                if (
+                  (updated.participants !== previous.participants ||
+                    updated.teamMemberEmails !== previous.teamMemberEmails) &&
+                  !can("manageTeams")
+                )
+                  return false;
+                if (
+                  (updated.files !== previous.files ||
+                    updated.registers?.documentChecklist !==
+                      previous.registers?.documentChecklist) &&
+                  !can("manageDocuments")
+                )
+                  return false;
+                if (
+                  updated.registers?.contractTerms !==
+                    previous.registers?.contractTerms &&
+                  !can("reviewContracts")
+                )
+                  return false;
+                if (
+                  updated.registers?.suppliers !==
+                    previous.registers?.suppliers &&
+                  !can("manageSuppliers")
+                )
+                  return false;
+                const next = tenders.map((item) =>
+                  item.id === updated.id ? updated : item,
+                );
+                try {
+                  localStorage.setItem(tenderStorageKey, JSON.stringify(next));
+                } catch {
+                  return false;
+                }
+                setTenders(next);
+                setActiveTender(updated);
+                return true;
+              }
+            : undefined
+        }
         onBack={() =>
           changePage(() => {
             setOpenSummary(false);
@@ -326,23 +368,8 @@ export function Projects({
   const count = (status: string) =>
     statuses.filter((item) => item === status).length +
     tenders.filter((item) => (item.status ?? "New") === status).length;
-  const items = [
-    ...projects.map((p, i) => ({
-      kind: "sample" as const,
-      p,
-      i,
-      status: statuses[i],
-      outcome: sampleResults[i]?.outcome,
-      priority: priorities[i],
-    })),
-    ...tenders.map((tender) => ({
-      kind: "tender" as const,
-      tender,
-      status: tender.status ?? "New",
-      outcome: tender.outcome,
-      priority: tender.priority ?? "Medium",
-    })),
-  ]
+  // The server filters too; this keeps each tab right if it has not yet.
+  const items = projectList.projects
     .filter((item) =>
       archived
         ? item.status === "Completed" &&
@@ -350,11 +377,7 @@ export function Projects({
         : item.status !== "Completed" &&
           (filter === "All" || item.status === filter),
     )
-    .sort(
-      (a, b) =>
-        projectPriorities.indexOf(a.priority) -
-        projectPriorities.indexOf(b.priority),
-    );
+    .map((project) => ({ project, tender: listItemTender(project) }));
   return (
     <div>
       {!archived && <Assistant focus="" />}
@@ -469,7 +492,7 @@ export function Projects({
           </div>
         </>
       )}
-      {!items.length && (
+      {projectList.done && !items.length && (
         <p className="card p-5 text-sm text-neutral-500">
           {archived
             ? outcomeFilter === "All"
@@ -479,31 +502,20 @@ export function Projects({
         </p>
       )}
       <motion.div layout className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {items.slice(0, visibleCount).map((item) => {
-          const isTender = item.kind === "tender";
-          const title = isTender ? item.tender.title : item.p[0];
-          const client = isTender
-            ? item.tender.client || "Client not specified"
-            : item.p[1];
-          const value = isTender ? item.tender.value || "—" : item.p[2];
-          const deadline = isTender ? item.tender.deadline || "—" : item.p[4];
-          const members = isTender
-            ? participantLines(item.tender.participants).length
-            : teams[item.i];
+        {items.map(({ project: item, tender }) => {
+          const title = tender.title;
+          const client = tender.client || "Client not specified";
+          const value = tender.value || "—";
+          const deadline = tender.deadline || "—";
+          const members = item.membersCount;
           return (
             <motion.button
               layout
               whileHover={{ y: -3 }}
               type="button"
-              onClick={() =>
-                changePage(() =>
-                  item.kind === "tender"
-                    ? setActiveTender(item.tender)
-                    : setSelected(item.i),
-                )
-              }
+              onClick={() => changePage(() => setActiveTender(tender))}
               className="card flex min-w-0 flex-col p-5 text-left hover:border-accent"
-              key={isTender ? item.tender.id : item.p[0]}
+              key={item.id}
             >
               <div className="flex gap-2">
                 <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[10px] font-semibold">
@@ -546,34 +558,52 @@ export function Projects({
           );
         })}
       </motion.div>
-      {items.length > visibleCount && (
-        <LoadMoreProjects
-          key={visibleCount}
-          onLoad={() =>
-            setShown({ key: listKey, count: visibleCount + projectsPageSize })
-          }
-        />
+      {projectList.error ? (
+        <p
+          role="alert"
+          className="card mt-4 flex flex-wrap items-center gap-3 p-5 text-sm text-neutral-500"
+        >
+          Could not load projects.
+          <button
+            type="button"
+            onClick={projectList.retry}
+            className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-neutral-50"
+          >
+            Try again
+          </button>
+        </p>
+      ) : (
+        !projectList.done && (
+          <LoadMoreProjects
+            key={projectList.page}
+            label={
+              projectList.page ? "Loading more projects…" : "Loading projects…"
+            }
+            onLoad={projectList.loadMore}
+          />
+        )
       )}
     </div>
   );
 }
-function LoadMoreProjects({ onLoad }: { onLoad: () => void }) {
+function LoadMoreProjects({
+  label,
+  onLoad,
+}: {
+  label: string;
+  onLoad: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const onLoadRef = useRef(onLoad);
   onLoadRef.current = onLoad;
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    let timer: number | undefined;
     const observer = new IntersectionObserver((entries) => {
-      if (timer === undefined && entries.some((entry) => entry.isIntersecting))
-        timer = window.setTimeout(() => onLoadRef.current(), projectsLoadDelay);
+      if (entries.some((entry) => entry.isIntersecting)) onLoadRef.current();
     });
     observer.observe(node);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
-    };
+    return () => observer.disconnect();
   }, []);
   return (
     <div
@@ -582,7 +612,7 @@ function LoadMoreProjects({ onLoad }: { onLoad: () => void }) {
       className="flex items-center justify-center gap-2 py-6 text-[11px] text-neutral-500"
     >
       <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-      Loading more projects…
+      {label}
     </div>
   );
 }
@@ -791,7 +821,7 @@ function ProjectDetail({
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              {can("changePriority") ? (
+              {can("changePriority") && (onSaveTender || onChangePriority) ? (
                 <label className="flex items-center gap-2 text-xs font-semibold">
                   Priority
                   <select
