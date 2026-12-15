@@ -2,7 +2,7 @@ import { changePage } from "../shared/changePage";
 import { Assistant } from "../shared/Assistant";
 import { readPermissions, RoleAccess } from "../features/settings/roleAccess";
 import type React from "react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { MotionConfig, motion, useReducedMotion } from "framer-motion";
 import {
   LayoutDashboard,
@@ -21,16 +21,16 @@ import { Documents } from "../features/library/Library";
 import { AccountSettings } from "../features/account/AccountSettings";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { LogoutButton } from "../features/auth/LogoutButton";
+import { appPagePaths, pageForPath, type AppPage } from "./appRoutes";
 
 const Analytics = lazy(() => import("../Analytics"));
-type Page =
-  | "Dashboard"
-  | "Projects"
-  | "Completed projects"
-  | "Library"
-  | "Analytics"
-  | "Account"
-  | "Settings";
+type Page = AppPage;
+const pageOrder = Object.keys(appPagePaths) as Page[];
+// Each page has its own URL, so Back, Forward, refresh and links all work.
+function showPagePath(target: Page) {
+  if (window.location.pathname !== appPagePaths[target])
+    window.history.pushState(null, "", appPagePaths[target]);
+}
 const mainNav = [
   ["Dashboard", LayoutDashboard],
   ["Projects", FolderKanban],
@@ -87,27 +87,45 @@ function NavRail({
 }
 export function App() {
   const [role, setRole] = useState("Workspace owner");
-  const [page, setPage] = useState<Page>("Dashboard");
+  const [page, setPage] = useState<Page>(
+    () => pageForPath(window.location.pathname) ?? "Dashboard",
+  );
   const [projectToOpen, setProjectToOpen] = useState<string>();
   const navigate = (target: Page) => {
-    const order: Page[] = [
-      "Dashboard",
-      "Projects",
-      "Completed projects",
-      "Library",
-      "Analytics",
-      "Account",
-      "Settings",
-    ];
+    showPagePath(target);
     changePage(
       () => {
         setProjectToOpen(undefined);
         setPage(target);
       },
-      order.indexOf(target) < order.indexOf(page) ? "back" : "forward",
+      pageOrder.indexOf(target) < pageOrder.indexOf(page) ? "back" : "forward",
       target === page,
     );
   };
+  const currentPage = useRef(page);
+  currentPage.current = page;
+  useEffect(() => {
+    const showUrlPage = () => {
+      const target = pageForPath(window.location.pathname);
+      if (!target) return;
+      const from = currentPage.current;
+      changePage(
+        () => {
+          setProjectToOpen(undefined);
+          setPage(target);
+        },
+        pageOrder.indexOf(target) < pageOrder.indexOf(from)
+          ? "back"
+          : "forward",
+        target === from,
+      );
+    };
+    window.addEventListener("popstate", showUrlPage);
+    return () => window.removeEventListener("popstate", showUrlPage);
+  }, []);
+  useEffect(() => {
+    document.title = `${page} · AutoTender AI`;
+  }, [page]);
   const [dark, setDark] = useState(
     () => localStorage.getItem("autotender-theme") === "dark",
   );
@@ -206,6 +224,7 @@ export function App() {
                 <Dashboard
                   onOpenProjects={() => navigate("Projects")}
                   onOpenProject={(id) => {
+                    showPagePath("Projects");
                     changePage(() => {
                       setProjectToOpen(id);
                       setPage("Projects");

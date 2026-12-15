@@ -53,7 +53,7 @@ export function LoginForm({ registered }: { registered: boolean }) {
         password: values.password,
       });
       setAuthSession(token, name, email);
-      router.push("/");
+      router.push("/dashboard");
     } catch (err) {
       setFormError(getLoginErrorMessage(err));
     }

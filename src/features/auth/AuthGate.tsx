@@ -36,8 +36,8 @@ export function AuthGate({ children }: AuthGateProps) {
         try {
           await verifyToken(token);
           if (cancelled) return;
-          // Live app opens /projects; the client UI starts at /.
-          router.replace("/");
+          // Live app opens /projects; the client UI starts at its dashboard.
+          router.replace("/dashboard");
         } catch {
           clearAuthSession();
           if (!cancelled) setChecking(false);
