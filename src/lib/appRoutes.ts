@@ -19,14 +19,41 @@ export function pageForPath(pathname: string): AppPage | null {
   return match ? (match[0] as AppPage) : null;
 }
 
+// Project ids are job ids (UUIDs) or local ids: letters, digits, - and _ only.
+const projectIdPattern = /^[A-Za-z0-9_-]{1,100}$/;
+
+export function isProjectId(id: string): boolean {
+  return projectIdPattern.test(id) && id !== "completed";
+}
+
+export function projectPath(id: string): string {
+  return `${appPagePaths.Projects}/${id}`;
+}
+
+export type AppLocation = { page: AppPage; projectId?: string };
+
+/** The page (and project, for /projects/{id}) a URL path shows, or null. */
+export function locationForPath(pathname: string): AppLocation | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const page = pageForPath(path);
+  if (page) return { page };
+  const project = /^\/projects\/([^/]+)$/.exec(path)?.[1];
+  return project && isProjectId(project)
+    ? { page: "Projects", projectId: project }
+    : null;
+}
+
 /**
- * Where to go after logging in. Only one of the app's own page paths is
- * accepted (an exact match), so a link cannot send people to another site.
+ * Where to go after logging in. Only the app's own page paths are accepted
+ * (an exact match), so a link cannot send people to another site.
  */
 export function safeReturnPath(raw: string | null | undefined): string | null {
   if (typeof raw !== "string") return null;
-  const page = pageForPath(raw);
-  return page ? appPagePaths[page] : null;
+  const location = locationForPath(raw);
+  if (!location) return null;
+  return location.projectId
+    ? projectPath(location.projectId)
+    : appPagePaths[location.page];
 }
 
 /** /login or /register, carrying the page to return to when it is safe. */

@@ -16,12 +16,20 @@ import {
   Sun,
 } from "lucide-react";
 import { Dashboard } from "../features/dashboard/Dashboard";
-import { Projects } from "../features/projects/Projects";
+import {
+  Projects,
+  type OpenProjectOptions,
+} from "../features/projects/Projects";
 import { Documents } from "../features/library/Library";
 import { AccountSettings } from "../features/account/AccountSettings";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { LogoutButton } from "../features/auth/LogoutButton";
-import { appPagePaths, pageForPath, type AppPage } from "@/lib/appRoutes";
+import {
+  appPagePaths,
+  locationForPath,
+  projectPath,
+  type AppPage,
+} from "@/lib/appRoutes";
 
 const Analytics = lazy(() => import("../Analytics"));
 type Page = AppPage;
@@ -88,44 +96,102 @@ function NavRail({
 export function App() {
   const [role, setRole] = useState("Workspace owner");
   const [page, setPage] = useState<Page>(
-    () => pageForPath(window.location.pathname) ?? "Dashboard",
+    () => locationForPath(window.location.pathname)?.page ?? "Dashboard",
   );
-  const [projectToOpen, setProjectToOpen] = useState<string>();
+  // The project in the URL (/projects/{id}); summary opens Tender Summary.
+  const [openProject, setOpenProject] = useState<{
+    id: string;
+    summary: boolean;
+  } | null>(() => {
+    const id = locationForPath(window.location.pathname)?.projectId;
+    return id ? { id, summary: false } : null;
+  });
+  // True when the open project was opened from the list, so closing it can go
+  // Back to that list instead of adding a new history entry.
+  const openedFromList = useRef(false);
   const navigate = (target: Page) => {
     showPagePath(target);
+    openedFromList.current = false;
     changePage(
       () => {
-        setProjectToOpen(undefined);
+        setOpenProject(null);
         setPage(target);
       },
       pageOrder.indexOf(target) < pageOrder.indexOf(page) ? "back" : "forward",
-      target === page,
+      target === page && !openProject,
     );
   };
-  const currentPage = useRef(page);
-  currentPage.current = page;
+  const showProject = (
+    id: string,
+    {
+      fromList = false,
+      before,
+      summary = false,
+    }: OpenProjectOptions & {
+      summary?: boolean;
+    } = {},
+  ) => {
+    window.history.pushState(null, "", projectPath(id));
+    openedFromList.current = fromList;
+    changePage(() => {
+      before?.();
+      setOpenProject({ id, summary });
+      if (page !== "Completed projects") setPage("Projects");
+    });
+  };
+  const closeProject = () => {
+    if (openedFromList.current) {
+      openedFromList.current = false;
+      window.history.back(); // popstate shows the list again
+      return;
+    }
+    const listPage = page === "Completed projects" ? page : "Projects";
+    window.history.pushState(null, "", appPagePaths[listPage]);
+    changePage(() => {
+      setOpenProject(null);
+      setPage(listPage);
+    }, "back");
+  };
+  const current = useRef({ page, openProject });
+  current.current = { page, openProject };
   useEffect(() => {
     const showUrlPage = () => {
-      const target = pageForPath(window.location.pathname);
-      if (!target) return;
-      const from = currentPage.current;
+      const location = locationForPath(window.location.pathname);
+      if (!location) return;
+      const from = current.current;
+      const fromListPage =
+        from.page === "Projects" || from.page === "Completed projects";
+      // A project keeps the Completed view behind it when opened from there.
+      const target =
+        location.projectId && from.page === "Completed projects"
+          ? from.page
+          : location.page;
+      openedFromList.current =
+        Boolean(location.projectId) && !from.openProject && fromListPage;
+      const closing = Boolean(from.openProject) && !location.projectId;
       changePage(
         () => {
-          setProjectToOpen(undefined);
+          setOpenProject(
+            location.projectId
+              ? { id: location.projectId, summary: false }
+              : null,
+          );
           setPage(target);
         },
-        pageOrder.indexOf(target) < pageOrder.indexOf(from)
+        closing || pageOrder.indexOf(target) < pageOrder.indexOf(from.page)
           ? "back"
           : "forward",
-        target === from,
+        target === from.page &&
+          (from.openProject?.id ?? null) === (location.projectId ?? null),
       );
     };
     window.addEventListener("popstate", showUrlPage);
     return () => window.removeEventListener("popstate", showUrlPage);
   }, []);
   useEffect(() => {
-    document.title = `${page} · AutoTender AI`;
-  }, [page]);
+    // An open project sets its own title.
+    if (!openProject) document.title = `${page} · AutoTender AI`;
+  }, [page, openProject]);
   const [dark, setDark] = useState(
     () => localStorage.getItem("autotender-theme") === "dark",
   );
@@ -224,17 +290,16 @@ export function App() {
                 <Dashboard
                   onOpenProjects={() => navigate("Projects")}
                   onOpenProject={(id) => {
-                    showPagePath("Projects");
-                    changePage(() => {
-                      setProjectToOpen(id);
-                      setPage("Projects");
-                    });
+                    showProject(id, { summary: true });
                   }}
                 />
               ) : page === "Projects" || page === "Completed projects" ? (
                 <Projects
                   archived={page === "Completed projects"}
-                  initialProjectId={projectToOpen}
+                  projectId={openProject?.id}
+                  openSummary={openProject?.summary}
+                  onOpenProject={showProject}
+                  onCloseProject={closeProject}
                   onArchive={() =>
                     navigate(
                       page === "Completed projects"

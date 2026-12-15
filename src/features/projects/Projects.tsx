@@ -8,11 +8,12 @@ import { tenderProgress } from "../estimating/work";
 import { TenderLessons } from "./TenderLessons";
 import { useRoleAccess } from "../settings/roleAccess";
 import { useProjectList } from "./useProjectList";
+import { useProjectLookup } from "./useProjectLookup";
 import type {
   ProjectListItem,
   ProjectListStatus,
 } from "../../services/projectService";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -129,23 +130,26 @@ function listItemTender(item: ProjectListItem): Tender {
     files: [],
   };
 }
+export type OpenProjectOptions = { fromList?: boolean; before?: () => void };
 export function Projects({
   archived = false,
-  initialProjectId,
+  projectId,
+  openSummary = false,
   onArchive,
+  onOpenProject,
+  onCloseProject,
 }: {
   archived?: boolean;
-  initialProjectId?: string;
+  /** The project in the URL (/projects/{id}), if one is open. */
+  projectId?: string;
+  openSummary?: boolean;
   onArchive: () => void;
+  onOpenProject: (id: string, options?: OpenProjectOptions) => void;
+  onCloseProject: () => void;
 }) {
   const { can } = useRoleAccess();
-  const [selected, setSelected] = useState<number | null>(() => {
-    const index = projects.findIndex(
-      (_, i) => initialProjectId === `sample-${i}`,
-    );
-    return index < 0 ? null : index;
-  });
-  const [openSummary, setOpenSummary] = useState(Boolean(initialProjectId));
+  const sampleIndex = projects.findIndex((_, i) => projectId === `sample-${i}`);
+  const selected = sampleIndex < 0 ? null : sampleIndex;
   const [filter, setFilter] = useState("All");
   const outcomeFilters = ["All", "Won", "Lost"] as const;
   const [outcomeFilter, setOutcomeFilter] =
@@ -162,9 +166,30 @@ export function Projects({
   const [sampleResults, setSampleResults] = useState(readSampleResults);
   const [tenders, setTenders] = useState(readTenders);
   const [intakeOpen, setIntakeOpen] = useState(false);
-  const [activeTender, setActiveTender] = useState<Tender | null>(
-    () => tenders.find(({ id }) => id === initialProjectId) ?? null,
+  // Projects opened from the list; a link opened directly is looked up.
+  const [openedItems, setOpenedItems] = useState<
+    Record<string, ProjectListItem>
+  >({});
+  const localTender = projectId
+    ? tenders.find(({ id }) => id === projectId)
+    : undefined;
+  const knownItem = projectId ? openedItems[projectId] : undefined;
+  const lookup = useProjectLookup(
+    projectId && selected === null && !localTender && !knownItem
+      ? projectId
+      : null,
   );
+  const apiItem = knownItem ?? lookup.item;
+  const apiTender = useMemo(
+    () => (apiItem ? listItemTender(apiItem) : null),
+    [apiItem],
+  );
+  const activeTender = localTender ?? apiTender;
+  const openTitle =
+    selected !== null ? projects[selected][0] : activeTender?.title;
+  useEffect(() => {
+    if (openTitle) document.title = `${openTitle} · AutoTender AI`;
+  }, [openTitle]);
   if (intakeOpen && can("createProjects"))
     return (
       <TenderIntake
@@ -184,10 +209,7 @@ export function Projects({
           }
           setTenders(next);
           setFilter("All");
-          changePage(() => {
-            setIntakeOpen(false);
-            setActiveTender(tender);
-          });
+          onOpenProject(tender.id, { before: () => setIntakeOpen(false) });
           return true;
         }}
       />
@@ -289,18 +311,47 @@ export function Projects({
                   return false;
                 }
                 setTenders(next);
-                setActiveTender(updated);
                 return true;
               }
             : undefined
         }
-        onBack={() =>
-          changePage(() => {
-            setOpenSummary(false);
-            setActiveTender(null);
-          }, "back")
-        }
+        onBack={onCloseProject}
       />
+    );
+  if (projectId && selected === null)
+    return lookup.status === "loading" ? (
+      <p
+        role="status"
+        className="card flex items-center gap-2 p-5 text-sm text-neutral-500"
+      >
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        Loading project…
+      </p>
+    ) : (
+      <div
+        role="alert"
+        className="card flex flex-wrap items-center gap-3 p-5 text-sm text-neutral-500"
+      >
+        {lookup.status === "error"
+          ? "Could not load this project."
+          : "Project not found. It may have been removed, or you may not have access to it."}
+        {lookup.status === "error" && (
+          <button
+            type="button"
+            onClick={lookup.retry}
+            className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-neutral-50"
+          >
+            Try again
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onCloseProject}
+          className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-neutral-50"
+        >
+          Back to projects
+        </button>
+      </div>
     );
   const statuses = sampleProjectStatuses.map((status, index) =>
     sampleResults[index]?.outcome
@@ -356,12 +407,7 @@ export function Projects({
           return true;
         }}
         team={teams[selected]}
-        onBack={() =>
-          changePage(() => {
-            setOpenSummary(false);
-            setSelected(null);
-          }, "back")
-        }
+        onBack={onCloseProject}
       />
     );
   const filters = ["All", "New", "In progress", "Awaiting outcome"];
@@ -513,7 +559,10 @@ export function Projects({
               layout
               whileHover={{ y: -3 }}
               type="button"
-              onClick={() => changePage(() => setActiveTender(tender))}
+              onClick={() => {
+                setOpenedItems((opened) => ({ ...opened, [item.id]: item }));
+                onOpenProject(item.id, { fromList: true });
+              }}
               className="card flex min-w-0 flex-col p-5 text-left hover:border-accent"
               key={item.id}
             >
