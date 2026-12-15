@@ -7,7 +7,7 @@ import { reportRows, savedSummaryFacts } from "./reports";
 import { tenderProgress } from "../estimating/work";
 import { TenderLessons } from "./TenderLessons";
 import { useRoleAccess } from "../settings/roleAccess";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -93,6 +93,7 @@ const priorityClass: Record<Priority, string> = {
   High: "bg-blue-50 text-blue-700",
   Urgent: "bg-rose-50 text-rose-700",
 };
+const projectsPageSize = 12;
 export function Projects({
   archived = false,
   initialProjectId,
@@ -114,6 +115,12 @@ export function Projects({
   const outcomeFilters = ["All", "Won", "Lost"] as const;
   const [outcomeFilter, setOutcomeFilter] =
     useState<(typeof outcomeFilters)[number]>("All");
+  // A filter change starts the list again from the first page.
+  const listKey = archived ? `completed-${outcomeFilter}` : filter;
+  const [shown, setShown] = useState({ key: listKey, count: projectsPageSize });
+  if (shown.key !== listKey)
+    setShown({ key: listKey, count: projectsPageSize });
+  const visibleCount = shown.key === listKey ? shown.count : projectsPageSize;
   const [priorities, setPriorities] = useState(readSamplePriorities);
   const [sampleResults, setSampleResults] = useState(readSampleResults);
   const [tenders, setTenders] = useState(readTenders);
@@ -469,7 +476,7 @@ export function Projects({
         </p>
       )}
       <motion.div layout className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {items.map((item) => {
+        {items.slice(0, visibleCount).map((item) => {
           const isTender = item.kind === "tender";
           const title = isTender ? item.tender.title : item.p[0];
           const client = isTender
@@ -536,8 +543,35 @@ export function Projects({
           );
         })}
       </motion.div>
+      {items.length > visibleCount && (
+        <LoadMoreSentinel
+          key={visibleCount}
+          onVisible={() =>
+            setShown({ key: listKey, count: visibleCount + projectsPageSize })
+          }
+        />
+      )}
     </div>
   );
+}
+function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onVisibleRef = useRef(onVisible);
+  onVisibleRef.current = onVisible;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting))
+          onVisibleRef.current();
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref} aria-hidden="true" className="h-px" />;
 }
 function ProjectDetail({
   project,
