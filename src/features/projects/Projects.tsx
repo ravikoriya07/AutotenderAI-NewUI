@@ -139,6 +139,7 @@ export function Projects({
   onArchive,
   onOpenProject,
   onCloseProject,
+  onOpenDashboard,
 }: {
   archived?: boolean;
   /** The project in the URL (/projects/{id}), if one is open. */
@@ -147,6 +148,7 @@ export function Projects({
   onArchive: () => void;
   onOpenProject: (id: string, options?: OpenProjectOptions) => void;
   onCloseProject: () => void;
+  onOpenDashboard: () => void;
 }) {
   const { can } = useRoleAccess();
   const sampleIndex = projects.findIndex((_, i) => projectId === `sample-${i}`);
@@ -332,6 +334,7 @@ export function Projects({
         }
         onRetry={lookup.retry}
         onBack={onCloseProject}
+        onDashboard={onOpenDashboard}
       />
     );
   const statuses = sampleProjectStatuses.map((status, index) =>

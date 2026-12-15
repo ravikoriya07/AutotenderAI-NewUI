@@ -300,6 +300,7 @@ export function App() {
                   openSummary={openProject?.summary}
                   onOpenProject={showProject}
                   onCloseProject={closeProject}
+                  onOpenDashboard={() => navigate("Dashboard")}
                   onArchive={() =>
                     navigate(
                       page === "Completed projects"

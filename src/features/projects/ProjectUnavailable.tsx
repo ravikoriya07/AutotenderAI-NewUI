@@ -3,16 +3,15 @@ import {
   ArrowLeft,
   CircleAlert,
   FolderSearch,
-  Link2,
+  LayoutDashboard,
   Loader2,
   RotateCw,
-  UserRoundCheck,
 } from "lucide-react";
 
-const primaryButton =
-  "flex h-10 items-center gap-2 rounded-xl bg-neutral-900 px-4 text-sm font-semibold text-white hover:bg-neutral-800";
-const secondaryButton =
-  "flex h-10 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 text-sm font-semibold hover:bg-neutral-50";
+const buttonBase =
+  "flex h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors sm:w-auto";
+const primaryButton = `${buttonBase} bg-neutral-900 text-white hover:bg-neutral-800`;
+const secondaryButton = `${buttonBase} border border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50`;
 
 function Panel({
   role,
@@ -24,11 +23,9 @@ function Panel({
   return (
     <section
       role={role}
-      className="card flex min-h-[60vh] w-full items-center justify-center p-6"
+      className="card flex min-h-[60vh] w-full items-center justify-center px-6 py-12"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-neutral-50 px-6 py-8 text-center sm:px-10">
-        {children}
-      </div>
+      <div className="w-full max-w-md text-center">{children}</div>
     </section>
   );
 }
@@ -39,11 +36,13 @@ export function ProjectUnavailable({
   status,
   onRetry,
   onBack,
+  onDashboard,
 }: {
   projectId: string;
   status: "loading" | "missing" | "error";
   onRetry: () => void;
   onBack: () => void;
+  onDashboard: () => void;
 }) {
   if (status === "loading")
     return (
@@ -60,61 +59,62 @@ export function ProjectUnavailable({
   const Icon = missing ? FolderSearch : CircleAlert;
   return (
     <Panel role="alert">
-      <span className="mx-auto grid size-12 place-items-center rounded-2xl border border-neutral-200 bg-white text-neutral-700 shadow-sm">
-        <Icon className="size-5" aria-hidden="true" />
+      <span className="mx-auto grid size-20 place-items-center rounded-full bg-neutral-50">
+        <span className="grid size-14 place-items-center rounded-full bg-neutral-100 text-neutral-600">
+          <Icon className="size-6" aria-hidden="true" />
+        </span>
       </span>
-      <h2 className="font-display mb-0 mt-4 text-lg font-bold">
+
+      <h2 className="font-display mb-0 mt-6 text-xl font-bold tracking-tight">
         {missing ? "Project not found" : "Couldn't load this project"}
       </h2>
-      <p className="mx-auto mb-0 mt-2 max-w-sm text-sm text-neutral-500">
+      <p className="mx-auto mb-0 mt-2 max-w-sm text-sm leading-6 text-neutral-500">
         {missing
-          ? "We couldn't open this project from the link."
+          ? "This link doesn't match any of your projects. It may be incomplete or the project may have been removed."
           : "Something went wrong while loading the project. Check your connection and try again."}
       </p>
 
-      {missing && (
-        <>
-          <ul className="mx-auto mb-0 mt-5 max-w-sm space-y-2 p-0 text-left text-[13px] text-neutral-600">
-            <li className="flex items-start gap-2.5">
-              <Link2
-                className="mt-0.5 size-4 shrink-0 text-neutral-400"
-                aria-hidden="true"
-              />
-              Check that the whole link was copied.
-            </li>
-            <li className="flex items-start gap-2.5">
-              <UserRoundCheck
-                className="mt-0.5 size-4 shrink-0 text-neutral-400"
-                aria-hidden="true"
-              />
-              The project may have been removed, or it isn't shared with you.
-            </li>
-          </ul>
-          <p className="mb-0 mt-5 text-[11px] text-neutral-400">
-            Project ID{" "}
-            <code className="select-all break-all rounded-md border border-neutral-200 bg-white px-1.5 py-0.5 text-neutral-600">
-              {projectId}
-            </code>
-          </p>
-        </>
-      )}
-
-      <div className="mt-6 flex flex-wrap justify-center gap-2 border-t border-neutral-200 pt-6">
-        {!missing && (
-          <button type="button" onClick={onRetry} className={primaryButton}>
-            <RotateCw className="size-4" aria-hidden="true" />
-            Try again
-          </button>
+      <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:justify-center">
+        {missing ? (
+          <>
+            <button type="button" onClick={onBack} className={primaryButton}>
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Back to projects
+            </button>
+            <button
+              type="button"
+              onClick={onDashboard}
+              className={secondaryButton}
+            >
+              <LayoutDashboard className="size-4" aria-hidden="true" />
+              Go to dashboard
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={onRetry} className={primaryButton}>
+              <RotateCw className="size-4" aria-hidden="true" />
+              Try again
+            </button>
+            <button type="button" onClick={onBack} className={secondaryButton}>
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Back to projects
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          onClick={onBack}
-          className={missing ? primaryButton : secondaryButton}
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to projects
-        </button>
       </div>
+
+      {missing && (
+        <p className="mx-auto mb-0 mt-6 flex max-w-xs items-center justify-center gap-1.5 text-xs text-neutral-400">
+          <span className="shrink-0">Project ID:</span>
+          <code
+            title={projectId}
+            className="min-w-0 select-all truncate font-mono text-neutral-500"
+          >
+            {projectId}
+          </code>
+        </p>
+      )}
     </Panel>
   );
 }
