@@ -9,6 +9,7 @@ import { TenderLessons } from "./TenderLessons";
 import { useRoleAccess } from "../settings/roleAccess";
 import { useProjectList } from "./useProjectList";
 import { useProjectLookup } from "./useProjectLookup";
+import { ProjectUnavailable } from "./ProjectUnavailable";
 import type {
   ProjectListItem,
   ProjectListStatus,
@@ -319,39 +320,19 @@ export function Projects({
       />
     );
   if (projectId && selected === null)
-    return lookup.status === "loading" ? (
-      <p
-        role="status"
-        className="card flex items-center gap-2 p-5 text-sm text-neutral-500"
-      >
-        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        Loading project…
-      </p>
-    ) : (
-      <div
-        role="alert"
-        className="card flex flex-wrap items-center gap-3 p-5 text-sm text-neutral-500"
-      >
-        {lookup.status === "error"
-          ? "Could not load this project."
-          : "Project not found. It may have been removed, or you may not have access to it."}
-        {lookup.status === "error" && (
-          <button
-            type="button"
-            onClick={lookup.retry}
-            className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-neutral-50"
-          >
-            Try again
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onCloseProject}
-          className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-neutral-50"
-        >
-          Back to projects
-        </button>
-      </div>
+    return (
+      <ProjectUnavailable
+        projectId={projectId}
+        status={
+          lookup.status === "error"
+            ? "error"
+            : lookup.status === "loading"
+              ? "loading"
+              : "missing"
+        }
+        onRetry={lookup.retry}
+        onBack={onCloseProject}
+      />
     );
   const statuses = sampleProjectStatuses.map((status, index) =>
     sampleResults[index]?.outcome
