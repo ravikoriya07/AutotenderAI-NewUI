@@ -161,7 +161,7 @@ export function Projects({
     archived
       ? "Completed"
       : filter === "All"
-        ? "active"
+        ? undefined
         : (filter as ProjectListStatus),
     archived && outcomeFilter !== "All" ? outcomeFilter : undefined,
   );
@@ -404,8 +404,7 @@ export function Projects({
       archived
         ? item.status === "Completed" &&
           (outcomeFilter === "All" || item.outcome === outcomeFilter)
-        : item.status !== "Completed" &&
-          (filter === "All" || item.status === filter),
+        : filter === "All" || item.status === filter,
     )
     .map((project) => ({ project, tender: listItemTender(project) }));
   return (
@@ -554,7 +553,7 @@ export function Projects({
                 <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[10px] font-semibold">
                   {item.status}
                 </span>
-                {archived && item.outcome && (
+                {item.status === "Completed" && item.outcome && (
                   <span
                     className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.outcome === "Won" ? "bg-emerald-50 text-emerald-700" : item.outcome === "Lost" ? "bg-rose-50 text-rose-700" : "bg-neutral-100 text-neutral-600"}`}
                   >

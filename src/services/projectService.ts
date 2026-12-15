@@ -30,8 +30,8 @@ export type ProjectListPage = {
 export type ProjectListParams = {
   page: number;
   limit: number;
-  /** "active" = every status except Completed. */
-  status?: "active" | ProjectListStatus;
+  /** Leave out for every status. */
+  status?: ProjectListStatus;
   outcome?: "Won" | "Lost";
 };
 
