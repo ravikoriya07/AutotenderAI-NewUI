@@ -20,6 +20,7 @@ import { Projects } from "../features/projects/Projects";
 import { Documents } from "../features/library/Library";
 import { AccountSettings } from "../features/account/AccountSettings";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { LogoutButton } from "../features/auth/LogoutButton";
 
 const Analytics = lazy(() => import("../Analytics"));
 type Page =
@@ -51,11 +52,13 @@ function NavRail({
   page,
   setPage,
   layout,
+  children,
 }: {
   items: readonly (readonly [string, React.ElementType])[];
   page: Page;
   setPage: (p: Page) => void;
   layout: string;
+  children?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-[28px] border border-black/[.05] bg-white p-1.5 shadow-[0_14px_40px_rgba(30,28,25,.10)]">
@@ -78,6 +81,7 @@ function NavRail({
           <span className="tooltip">{name}</span>
         </button>
       ))}
+      {children}
     </div>
   );
 }
@@ -163,7 +167,9 @@ export function App() {
                 page={page}
                 setPage={navigate}
                 layout="utility-dot"
-              />
+              >
+                <LogoutButton />
+              </NavRail>
             </div>
           </aside>
           <div className="app-content pl-[92px] pr-7" data-page={page}>
