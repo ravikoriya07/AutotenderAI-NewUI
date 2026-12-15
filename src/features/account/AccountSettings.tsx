@@ -11,10 +11,22 @@ import {
   Plug,
 } from "lucide-react";
 import { AccountIntegrations } from "./AccountIntegrations";
+import type { AccountTab } from "@/lib/appRoutes";
 
-export function AccountSettings() {
+export function AccountSettings({
+  tab: urlTab,
+  onTab,
+}: {
+  /** The open tab; it comes from the URL (/account[/{tab}]). */
+  tab: AccountTab;
+  onTab: (tab: AccountTab) => void;
+}) {
   const { can } = useRoleAccess();
-  const [tab, setTab] = useState("Profile");
+  // Integrations is only for people who can manage integrations.
+  const tab =
+    urlTab === "Integrations" && !can("manageIntegrations")
+      ? "Profile"
+      : urlTab;
   const [saved, setSaved] = useState(false);
   const [notifications, setNotifications] = useState({
     deadlines: true,
@@ -73,7 +85,7 @@ export function AccountSettings() {
           ].map(([name, Icon]) => (
             <button
               key={name as string}
-              onClick={() => setTab(name as string)}
+              onClick={() => onTab(name as AccountTab)}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[11px] font-semibold transition-colors ${tab === name ? "bg-neutral-950 text-white" : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"}`}
             >
               <Icon className="size-4" />

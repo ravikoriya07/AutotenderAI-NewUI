@@ -29,7 +29,9 @@ import {
   locationForPath,
   projectPath,
   type AppPage,
+  accountTabPaths,
   isProjectTab,
+  type AccountTab,
   type ProjectSection,
 } from "@/lib/appRoutes";
 
@@ -110,6 +112,15 @@ export function App() {
       ? { id: location.projectId, section: location.projectSection }
       : null;
   });
+  // The Account tab in the URL (/account[/{tab}]).
+  const [accountTab, setAccountTab] = useState<AccountTab>(
+    () => locationForPath(window.location.pathname)?.accountTab ?? "Profile",
+  );
+  const showAccountTab = (tab: AccountTab) => {
+    if (tab === accountTab) return;
+    window.history.pushState(null, "", accountTabPaths[tab]);
+    setAccountTab(tab);
+  };
   // A project opened from the list remembers, in each of its history entries,
   // how many steps Back the list is (listDepth), so closing it can go Back to
   // that list instead of adding a new history entry.
@@ -122,6 +133,7 @@ export function App() {
     changePage(
       () => {
         setOpenProject(null);
+        setAccountTab("Profile");
         setPage(target);
       },
       pageOrder.indexOf(target) < pageOrder.indexOf(page) ? "back" : "forward",
@@ -216,6 +228,7 @@ export function App() {
               ? { id: location.projectId, section: location.projectSection }
               : null,
           );
+          setAccountTab(location.accountTab ?? "Profile");
           setPage(target);
         },
         closing || pageOrder.indexOf(target) < pageOrder.indexOf(from.page)
@@ -234,8 +247,12 @@ export function App() {
   }, []);
   useEffect(() => {
     // An open project sets its own title.
-    if (!openProject) document.title = `${page} · AutoTender AI`;
-  }, [page, openProject]);
+    if (openProject) return;
+    document.title =
+      page === "Account" && accountTab !== "Profile"
+        ? `${accountTab} · Account · AutoTender AI`
+        : `${page} · AutoTender AI`;
+  }, [page, openProject, accountTab]);
   const [dark, setDark] = useState(
     () => localStorage.getItem("autotender-theme") === "dark",
   );
@@ -363,7 +380,7 @@ export function App() {
               ) : page === "Settings" ? (
                 <SettingsPage />
               ) : page === "Account" ? (
-                <AccountSettings />
+                <AccountSettings tab={accountTab} onTab={showAccountTab} />
               ) : null}
             </main>
           </div>

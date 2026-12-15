@@ -19,6 +19,23 @@ export function pageForPath(pathname: string): AppPage | null {
   return match ? (match[0] as AppPage) : null;
 }
 
+// The tabs on the Account page; Profile is /account itself.
+export const accountTabPaths = {
+  Profile: "/account",
+  Security: "/account/security",
+  Notifications: "/account/notifications",
+  Integrations: "/account/integrations",
+} as const;
+
+export type AccountTab = keyof typeof accountTabPaths;
+
+function accountTabForPath(path: string): AccountTab | null {
+  const match = Object.entries(accountTabPaths).find(
+    ([, value]) => value === path,
+  );
+  return match ? (match[0] as AccountTab) : null;
+}
+
 // Project ids are job ids (UUIDs) or local ids: letters, digits, - and _ only.
 const projectIdPattern = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -70,6 +87,7 @@ export type AppLocation = {
   page: AppPage;
   projectId?: string;
   projectSection?: ProjectSection;
+  accountTab?: AccountTab;
 };
 
 /** The page (and project, for /projects/{id}) a URL path shows, or null. */
@@ -77,6 +95,8 @@ export function locationForPath(pathname: string): AppLocation | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const page = pageForPath(path);
   if (page) return { page };
+  const accountTab = accountTabForPath(path);
+  if (accountTab) return { page: "Account", accountTab };
   const [, project, section] =
     /^\/projects\/([^/]+)(?:\/([^/]+(?:\/[^/]+)?))?$/.exec(path) ?? [];
   if (!project || !isProjectId(project)) return null;
@@ -94,8 +114,10 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
   if (typeof raw !== "string") return null;
   const location = locationForPath(raw);
   if (!location) return null;
-  return location.projectId
-    ? projectPath(location.projectId, location.projectSection)
+  if (location.projectId)
+    return projectPath(location.projectId, location.projectSection);
+  return location.accountTab
+    ? accountTabPaths[location.accountTab]
     : appPagePaths[location.page];
 }
 
