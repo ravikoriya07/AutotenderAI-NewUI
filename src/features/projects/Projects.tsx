@@ -71,6 +71,17 @@ import { TenderWorkspacePanel } from "./TenderWorkspacePanel";
 const BidStudio = lazy(() =>
   import("../bid-studio/BidStudio").then((m) => ({ default: m.BidStudio })),
 );
+// The pages inside Estimating, each at /projects/{id}/estimating/{page}.
+const estimatingPagePaths = {
+  "Schedule of Works": "estimating/schedule-of-works",
+  "Quantity Takeoff": "estimating/quantity-takeoff",
+  "Enquiry Management": "estimating/enquiry-management",
+} as const satisfies Record<string, ProjectSectionPath>;
+type EstimatingPage = keyof typeof estimatingPagePaths;
+const estimatingPageFor = (section?: ProjectSectionPath) =>
+  (Object.keys(estimatingPagePaths) as EstimatingPage[]).find(
+    (page) => estimatingPagePaths[page] === section,
+  ) ?? null;
 const EstimatingStudio = lazy(() =>
   import("../estimating/EstimatingStudio").then((m) => ({
     default: m.EstimatingStudio,
@@ -714,7 +725,7 @@ function ProjectDetail({
   const studio =
     section === "bid-writing"
       ? "bid"
-      : section === "estimating"
+      : section === "estimating" || estimatingPageFor(section)
         ? "estimating"
         : null;
   const [actionError, setActionError] = useState("");
@@ -736,10 +747,7 @@ function ProjectDetail({
     return (
       <>
         <Suspense fallback={<p role="status">Loading Bid Studio…</p>}>
-          <BidStudio
-            project={project[0]}
-            onBack={() => onOpenSection(null)}
-          />
+          <BidStudio project={project[0]} onBack={() => onOpenSection(null)} />
         </Suspense>
         <div className="fixed bottom-16 right-4 z-40 sm:bottom-5 sm:right-6">
           <TenderLessons {...lessonContext} section="Bid Writing" />
@@ -752,6 +760,14 @@ function ProjectDetail({
         <EstimatingStudio
           onBack={() => onOpenSection(null)}
           project={lessonContext}
+          section={estimatingPageFor(section)}
+          onSection={(page) =>
+            onOpenSection(
+              page && page in estimatingPagePaths
+                ? estimatingPagePaths[page as EstimatingPage]
+                : "estimating",
+            )
+          }
         />
       </Suspense>
     );

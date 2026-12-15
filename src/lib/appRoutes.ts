@@ -29,6 +29,9 @@ export function isProjectId(id: string): boolean {
 // Full-screen parts of a project, each at /projects/{id}/{section}.
 export const projectSectionTitles = {
   estimating: "Estimating",
+  "estimating/schedule-of-works": "Schedule of Works",
+  "estimating/quantity-takeoff": "Quantity Takeoff",
+  "estimating/enquiry-management": "Enquiry Management",
   "bid-writing": "Bid Writing",
 } as const;
 
@@ -55,7 +58,7 @@ export function locationForPath(pathname: string): AppLocation | null {
   const page = pageForPath(path);
   if (page) return { page };
   const [, project, section] =
-    /^\/projects\/([^/]+)(?:\/([^/]+))?$/.exec(path) ?? [];
+    /^\/projects\/([^/]+)(?:\/([^/]+(?:\/[^/]+)?))?$/.exec(path) ?? [];
   if (!project || !isProjectId(project)) return null;
   if (section === undefined) return { page: "Projects", projectId: project };
   return isProjectSection(section)

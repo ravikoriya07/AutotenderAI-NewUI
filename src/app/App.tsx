@@ -118,8 +118,6 @@ export function App() {
   // True when the open project was opened from the list, so closing it can go
   // Back to that list instead of adding a new history entry.
   const openedFromList = useRef(false);
-  // The same for a project section opened from the project's overview.
-  const sectionFromOverview = useRef(false);
   const navigate = (target: Page) => {
     showPagePath(target);
     openedFromList.current = false;
@@ -134,20 +132,18 @@ export function App() {
   };
   const showProjectSection = (section: ProjectSection | null) => {
     if (!openProject || (openProject.section ?? null) === section) return;
-    if (!section && sectionFromOverview.current) {
-      sectionFromOverview.current = false;
-      window.history.back(); // popstate shows the overview again
+    const from = window.location.pathname;
+    const to = projectPath(openProject.id, section ?? undefined);
+    // Going back up to the screen this one was opened from: use Back, so the
+    // history does not grow. Each entry remembers where it was opened from.
+    if (window.history.state?.appBack === to) {
+      window.history.back(); // popstate shows that screen again
       return;
     }
-    window.history.pushState(
-      null,
-      "",
-      projectPath(openProject.id, section ?? undefined),
-    );
-    sectionFromOverview.current = Boolean(section) && !openProject.section;
+    window.history.pushState({ appBack: from }, "", to);
     changePage(
       () => setOpenProject({ ...openProject, section: section ?? undefined }),
-      section ? "forward" : "back",
+      to.startsWith(from + "/") ? "forward" : "back",
     );
   };
   const showProject = (
@@ -162,7 +158,6 @@ export function App() {
   ) => {
     window.history.pushState(null, "", projectPath(id));
     openedFromList.current = fromList;
-    sectionFromOverview.current = false;
     changePage(() => {
       before?.();
       setOpenProject({ id, summary });
@@ -202,15 +197,14 @@ export function App() {
       if (!sameProject)
         openedFromList.current =
           Boolean(location.projectId) && !from.openProject && fromListPage;
-      sectionFromOverview.current =
-        sameProject &&
-        Boolean(location.projectSection) &&
-        !from.openProject?.section;
+      const fromPath = from.openProject
+        ? projectPath(from.openProject.id, from.openProject.section)
+        : "";
+      const here = window.location.pathname.replace(/\/+$/, "");
+      // Leaving a project, or going up from a section, animates as Back.
       const closing =
         (Boolean(from.openProject) && !location.projectId) ||
-        (sameProject &&
-          Boolean(from.openProject?.section) &&
-          !location.projectSection);
+        (sameProject && fromPath.startsWith(here + "/"));
       changePage(
         () => {
           setOpenProject(

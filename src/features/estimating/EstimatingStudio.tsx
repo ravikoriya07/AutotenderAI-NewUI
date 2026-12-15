@@ -1,9 +1,7 @@
-import { changePage } from "../../shared/changePage";
 import { Assistant } from "../../shared/Assistant";
 import { ModuleChat } from "../../shared/ModuleChat";
 import { useRoleAccess } from "../settings/roleAccess";
 import { readWork } from "./work";
-import { useState } from "react";
 import { ClipboardList, Ruler, Mail, ArrowUpRight } from "lucide-react";
 import { TenderLessons, type LessonContext } from "../projects/TenderLessons";
 import { EstimatingPanels, type Section } from "./EstimatingPanels";
@@ -15,11 +13,15 @@ const menuCards = [
 export function EstimatingStudio({
   onBack,
   project,
+  section,
+  onSection,
 }: {
   onBack: () => void;
   project: LessonContext & { id: string };
+  /** The page open inside Estimating (it comes from the URL), or null. */
+  section: Section | null;
+  onSection: (section: Section | null) => void;
 }) {
-  const [section, setSection] = useState<Section | null>(null);
   const { can } = useRoleAccess();
   return (
     <>
@@ -29,10 +31,8 @@ export function EstimatingStudio({
           id={project.id}
           title={project.title}
           section={section}
-          openEnquiries={() =>
-            changePage(() => setSection("Enquiry Management"))
-          }
-          onBack={() => changePage(() => setSection(null), "back")}
+          openEnquiries={() => onSection("Enquiry Management")}
+          onBack={() => onSection(null)}
         />
       ) : (
         <section>
@@ -49,7 +49,7 @@ export function EstimatingStudio({
               return (
                 <button
                   key={name}
-                  onClick={() => changePage(() => setSection(name))}
+                  onClick={() => onSection(name)}
                   className="card group flex min-h-36 flex-col justify-between p-5 text-left hover:border-blue-300"
                 >
                   <Icon className="size-8 rounded-lg bg-blue-50 p-1.5 text-blue-700" />
