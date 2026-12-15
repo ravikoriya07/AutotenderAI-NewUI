@@ -1,0 +1,1134 @@
+import { changePage } from "../../shared/changePage";
+import { PackCoverage } from "./PackCoverage";
+import { ProjectDocumentsCard } from "./ProjectDocumentsCard";
+import { Assistant } from "../../shared/Assistant";
+import { downloadReport } from "../../shared/office";
+import { reportRows, savedSummaryFacts } from "./reports";
+import { tenderProgress } from "../estimating/work";
+import { TenderLessons } from "./TenderLessons";
+import { useRoleAccess } from "../settings/roleAccess";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Clock3,
+  FileText,
+  CircleDollarSign,
+  Users,
+  Building2,
+  Plus,
+  Download,
+  MessageSquare,
+  Eye,
+  ClipboardList,
+  FileCheck2,
+  FileQuestion,
+  Target,
+  Calculator,
+  PenTool,
+  FolderOpen,
+  Bell,
+} from "lucide-react";
+import { CompleteProjectDialog } from "./CompleteProjectDialog";
+import { InfoCard } from "./InfoCard";
+import { ProjectSection } from "./ProjectSections";
+
+import {
+  activePipelineValue,
+  projects,
+  readTenders,
+  readSampleResults,
+  saveSampleResults,
+  type ProjectResult,
+  sampleProjectStatuses,
+  tenderStorageKey,
+  type Project,
+} from "./projectData";
+import {
+  isTenderProgress,
+  TenderIntake,
+  TenderDocuments,
+  participantLines,
+  projectPriorities,
+  type ProjectPriority,
+  type Tender,
+} from "./TenderIntake";
+import { TenderWorkspacePanel } from "./TenderWorkspacePanel";
+
+const BidStudio = lazy(() =>
+  import("../bid-studio/BidStudio").then((m) => ({ default: m.BidStudio })),
+);
+const EstimatingStudio = lazy(() =>
+  import("../estimating/EstimatingStudio").then((m) => ({
+    default: m.EstimatingStudio,
+  })),
+);
+function DetailValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <span className="block text-[10px] text-neutral-400">{label}</span>
+      <b className="mt-1 block text-sm">{value}</b>
+    </div>
+  );
+}
+type Priority = ProjectPriority;
+const samplePriorities: Priority[] = ["High", "Medium", "Low", "Urgent"];
+const samplePriorityKey = "autotender-sample-priorities-v1";
+
+function readSamplePriorities(): Priority[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(samplePriorityKey) ?? "[]");
+    return samplePriorities.map(
+      (fallback, i) =>
+        projectPriorities.find((value) => value === saved?.[i]) ?? fallback,
+    );
+  } catch {
+    return samplePriorities;
+  }
+}
+const priorityClass: Record<Priority, string> = {
+  Low: "bg-emerald-50 text-emerald-700",
+  Medium: "bg-amber-50 text-amber-700",
+  High: "bg-blue-50 text-blue-700",
+  Urgent: "bg-rose-50 text-rose-700",
+};
+export function Projects({
+  archived = false,
+  initialProjectId,
+  onArchive,
+}: {
+  archived?: boolean;
+  initialProjectId?: string;
+  onArchive: () => void;
+}) {
+  const { can } = useRoleAccess();
+  const [selected, setSelected] = useState<number | null>(() => {
+    const index = projects.findIndex(
+      (_, i) => initialProjectId === `sample-${i}`,
+    );
+    return index < 0 ? null : index;
+  });
+  const [openSummary, setOpenSummary] = useState(Boolean(initialProjectId));
+  const [filter, setFilter] = useState("All");
+  const outcomeFilters = ["All", "Won", "Lost"] as const;
+  const [outcomeFilter, setOutcomeFilter] =
+    useState<(typeof outcomeFilters)[number]>("All");
+  const [priorities, setPriorities] = useState(readSamplePriorities);
+  const [sampleResults, setSampleResults] = useState(readSampleResults);
+  const [tenders, setTenders] = useState(readTenders);
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [activeTender, setActiveTender] = useState<Tender | null>(
+    () => tenders.find(({ id }) => id === initialProjectId) ?? null,
+  );
+  if (intakeOpen && can("createProjects"))
+    return (
+      <TenderIntake
+        onBack={() => changePage(() => setIntakeOpen(false), "back")}
+        onCreate={(tender) => {
+          if (
+            !can("createProjects") ||
+            (tender.participants.trim() && !can("manageTeams")) ||
+            (tender.files.length && !can("manageDocuments"))
+          )
+            return false;
+          const next = [...tenders, tender];
+          try {
+            localStorage.setItem(tenderStorageKey, JSON.stringify(next));
+          } catch {
+            return false;
+          }
+          setTenders(next);
+          setFilter("All");
+          changePage(() => {
+            setIntakeOpen(false);
+            setActiveTender(tender);
+          });
+          return true;
+        }}
+      />
+    );
+  if (activeTender)
+    return (
+      <ProjectDetail
+        key={activeTender.id}
+        openSummary={openSummary}
+        project={[
+          activeTender.title,
+          activeTender.client || "No client specified",
+          activeTender.value || "—",
+          0,
+          activeTender.deadline || "—",
+        ]}
+        status={activeTender.status ?? "New"}
+        priority={activeTender.priority ?? "Medium"}
+        team={participantLines(activeTender.participants).length}
+        tender={activeTender}
+        onSaveTender={(updated) => {
+          if (
+            updated.status === "Completed" &&
+            updated.outcome !== "Won" &&
+            updated.outcome !== "Lost"
+          )
+            return false;
+          const previous = activeTender;
+          if (
+            updated.outcomeAttachment !== previous.outcomeAttachment &&
+            (!can("editProjects") || !can("manageDocuments"))
+          )
+            return false;
+          if (
+            updated.progress !== previous.progress &&
+            (!can("editProjects") || !isTenderProgress(updated.progress))
+          )
+            return false;
+          if (
+            (
+              [
+                "title",
+                "client",
+                "value",
+                "deadline",
+                "scope",
+                "priceQuality",
+                "socialValue",
+                "status",
+                "outcome",
+                "lossFeedback",
+                "outcomeNotes",
+                "estimating",
+              ] as const
+            ).some((key) => updated[key] !== previous[key]) &&
+            !can("editProjects")
+          )
+            return false;
+          if (updated.priority !== previous.priority && !can("changePriority"))
+            return false;
+          if (updated.updates !== previous.updates && !can("postUpdates"))
+            return false;
+          if (
+            (updated.participants !== previous.participants ||
+              updated.teamMemberEmails !== previous.teamMemberEmails) &&
+            !can("manageTeams")
+          )
+            return false;
+          if (
+            (updated.files !== previous.files ||
+              updated.registers?.documentChecklist !==
+                previous.registers?.documentChecklist) &&
+            !can("manageDocuments")
+          )
+            return false;
+          if (
+            updated.registers?.contractTerms !==
+              previous.registers?.contractTerms &&
+            !can("reviewContracts")
+          )
+            return false;
+          if (
+            updated.registers?.suppliers !== previous.registers?.suppliers &&
+            !can("manageSuppliers")
+          )
+            return false;
+          const next = tenders.map((item) =>
+            item.id === updated.id ? updated : item,
+          );
+          try {
+            localStorage.setItem(tenderStorageKey, JSON.stringify(next));
+          } catch {
+            return false;
+          }
+          setTenders(next);
+          setActiveTender(updated);
+          return true;
+        }}
+        onBack={() =>
+          changePage(() => {
+            setOpenSummary(false);
+            setActiveTender(null);
+          }, "back")
+        }
+      />
+    );
+  const statuses = sampleProjectStatuses.map((status, index) =>
+    sampleResults[index]?.outcome
+      ? "Completed"
+      : sampleResults[index]?.submitted
+        ? "Awaiting outcome"
+        : status,
+  );
+  const teams = [5, 8, 4, 6];
+  if (selected !== null)
+    return (
+      <ProjectDetail
+        project={projects[selected]}
+        openSummary={openSummary}
+        status={statuses[selected]}
+        priority={priorities[selected]}
+        onChangePriority={(priority) => {
+          if (!can("changePriority")) return false;
+          const next = priorities.map((value, i) =>
+            i === selected ? priority : value,
+          );
+          try {
+            localStorage.setItem(samplePriorityKey, JSON.stringify(next));
+          } catch {
+            return false;
+          }
+          setPriorities(next);
+          return true;
+        }}
+        result={sampleResults[selected]}
+        onSubmitTender={() => {
+          if (!can("editProjects")) return false;
+          const next = {
+            ...sampleResults,
+            [selected]: { ...sampleResults[selected], submitted: true },
+          };
+          if (!saveSampleResults(next)) return false;
+          setSampleResults(next);
+          return true;
+        }}
+        onComplete={(result) => {
+          if (
+            !can("editProjects") ||
+            (result.outcome !== "Won" && result.outcome !== "Lost")
+          )
+            return false;
+          const next = {
+            ...sampleResults,
+            [selected]: { ...sampleResults[selected], ...result },
+          };
+          if (!saveSampleResults(next)) return false;
+          setSampleResults(next);
+          return true;
+        }}
+        team={teams[selected]}
+        onBack={() =>
+          changePage(() => {
+            setOpenSummary(false);
+            setSelected(null);
+          }, "back")
+        }
+      />
+    );
+  const filters = ["All", "New", "In progress", "Awaiting outcome"];
+  const count = (status: string) =>
+    statuses.filter((item) => item === status).length +
+    tenders.filter((item) => (item.status ?? "New") === status).length;
+  const items = [
+    ...projects.map((p, i) => ({
+      kind: "sample" as const,
+      p,
+      i,
+      status: statuses[i],
+      outcome: sampleResults[i]?.outcome,
+      priority: priorities[i],
+    })),
+    ...tenders.map((tender) => ({
+      kind: "tender" as const,
+      tender,
+      status: tender.status ?? "New",
+      outcome: tender.outcome,
+      priority: tender.priority ?? "Medium",
+    })),
+  ]
+    .filter((item) =>
+      archived
+        ? item.status === "Completed" &&
+          (outcomeFilter === "All" || item.outcome === outcomeFilter)
+        : item.status !== "Completed" &&
+          (filter === "All" || item.status === filter),
+    )
+    .sort(
+      (a, b) =>
+        projectPriorities.indexOf(a.priority) -
+        projectPriorities.indexOf(b.priority),
+    );
+  return (
+    <div>
+      {!archived && <Assistant focus="" />}
+      {archived ? (
+        <section className="card mb-4 flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <h2 className="font-display text-lg font-bold">
+              Completed projects
+            </h2>
+            <p className="text-xs text-neutral-500">
+              {items.length} shown · {count("Completed")} completed
+            </p>
+          </div>
+          <button
+            type="button"
+            className="rounded-xl border border-neutral-200 px-3 py-2 text-sm font-semibold"
+            onClick={onArchive}
+          >
+            Back to active projects
+          </button>
+          <div
+            role="group"
+            aria-label="Filter by tender outcome"
+            className="flex w-full flex-wrap gap-1.5 border-t border-neutral-100 pt-3"
+          >
+            {outcomeFilters.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={value === outcomeFilter}
+                onClick={() => setOutcomeFilter(value)}
+                className={`rounded-xl px-3 py-2 text-xs font-semibold ${value === outcomeFilter ? "bg-neutral-900 text-white" : "text-neutral-600 hover:bg-neutral-100"}`}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <>
+          <section className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <ProjectStat
+              label="Current tender value"
+              value={new Intl.NumberFormat("en-GB", {
+                style: "currency",
+                currency: "GBP",
+                maximumFractionDigits: 0,
+              }).format(activePipelineValue(tenders))}
+              note={`Across ${count("New") + count("In progress")} active projects`}
+            />
+            <ProjectStat
+              label="New"
+              value={String(count("New"))}
+              note="Awaiting initial review"
+            />
+            <ProjectStat
+              label="In progress"
+              value={String(count("In progress"))}
+              note="Currently being prepared"
+            />
+            <button
+              className="text-left"
+              onClick={() => setFilter("Awaiting outcome")}
+            >
+              <ProjectStat
+                label="Awaiting outcome"
+                value={String(count("Awaiting outcome"))}
+                note="Submitted to the client"
+              />
+            </button>
+            <ProjectStat
+              label="Completed"
+              value={String(count("Completed"))}
+              note="Won and lost tenders"
+            />
+          </section>
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white p-3">
+            <div className="flex min-w-0 flex-wrap gap-1">
+              {filters.map((f) => (
+                <button
+                  onClick={() => setFilter(f)}
+                  className={`relative rounded-xl px-3.5 py-2 text-[11px] font-semibold ${filter === f ? "text-white" : "text-neutral-500"}`}
+                  key={f}
+                >
+                  {filter === f && (
+                    <motion.i
+                      layoutId="redesign-filter"
+                      className="absolute inset-0 rounded-xl bg-neutral-900"
+                    />
+                  )}
+                  <span className="relative z-10">{f}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={onArchive}
+              className="ml-auto rounded-xl border border-neutral-200 px-3 py-2 text-xs font-semibold hover:bg-neutral-50"
+            >
+              Completed projects
+            </button>
+            {can("createProjects") && (
+              <button
+                type="button"
+                onClick={() => changePage(() => setIntakeOpen(true))}
+                className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-neutral-900 px-4 text-sm font-semibold text-white hover:bg-neutral-800"
+              >
+                <Plus className="size-4" />
+                New project
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {!items.length && (
+        <p className="card p-5 text-sm text-neutral-500">
+          {archived
+            ? outcomeFilter === "All"
+              ? "No completed projects yet."
+              : "No completed projects match this outcome."
+            : "No active projects in this view."}
+        </p>
+      )}
+      <motion.div layout className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {items.map((item) => {
+          const isTender = item.kind === "tender";
+          const title = isTender ? item.tender.title : item.p[0];
+          const client = isTender
+            ? item.tender.client || "Client not specified"
+            : item.p[1];
+          const value = isTender ? item.tender.value || "—" : item.p[2];
+          const deadline = isTender ? item.tender.deadline || "—" : item.p[4];
+          const members = isTender
+            ? participantLines(item.tender.participants).length
+            : teams[item.i];
+          return (
+            <motion.button
+              layout
+              whileHover={{ y: -3 }}
+              type="button"
+              onClick={() =>
+                changePage(() =>
+                  item.kind === "tender"
+                    ? setActiveTender(item.tender)
+                    : setSelected(item.i),
+                )
+              }
+              className="card flex min-w-0 flex-col p-5 text-left hover:border-accent"
+              key={isTender ? item.tender.id : item.p[0]}
+            >
+              <div className="flex gap-2">
+                <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[10px] font-semibold">
+                  {item.status}
+                </span>
+                {archived && item.outcome && (
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.outcome === "Won" ? "bg-emerald-50 text-emerald-700" : item.outcome === "Lost" ? "bg-rose-50 text-rose-700" : "bg-neutral-100 text-neutral-600"}`}
+                  >
+                    {item.outcome}
+                  </span>
+                )}
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${priorityClass[item.priority]}`}
+                >
+                  {item.priority}
+                </span>
+              </div>
+              <h3 className="font-display mb-1 mt-4 break-words text-sm">
+                {title}
+              </h3>
+              <p className="flex items-center gap-1.5 break-words text-[11px] text-neutral-400">
+                <Building2 className="size-3 shrink-0" />
+                {client}
+              </p>
+              <div className="mt-5 grid w-full grid-cols-2 gap-4 break-words border-t border-neutral-100 pt-4">
+                <DetailValue label="Opportunity value" value={value} />
+                <DetailValue label="Submission date" value={deadline} />
+              </div>
+              <div className="mt-auto flex w-full justify-between pt-5">
+                <span className="flex items-center gap-2 text-[10px] text-neutral-500">
+                  <Users className="size-4" />
+                  {members} {members === 1 ? "member" : "members"}
+                </span>
+                <b className="flex items-center gap-1 text-[10px]">
+                  Open <ArrowUpRight className="size-3" />
+                </b>
+              </div>
+            </motion.button>
+          );
+        })}
+      </motion.div>
+    </div>
+  );
+}
+function ProjectDetail({
+  project,
+  openSummary,
+  status,
+  priority,
+  team,
+  tender,
+  onSaveTender,
+  result,
+  onComplete,
+  onChangePriority,
+  onSubmitTender,
+  onBack,
+}: {
+  project: Project;
+  openSummary?: boolean;
+  status: string;
+  priority: Priority;
+  team: number;
+  tender?: Tender;
+  onSaveTender?: (draft: Tender) => boolean;
+  result?: ProjectResult;
+  onComplete?: (value: ProjectResult) => boolean;
+  onChangePriority?: (value: Priority) => boolean;
+  onSubmitTender?: () => boolean;
+  onBack: () => void;
+}) {
+  const { can } = useRoleAccess();
+  const [tab, setTab] = useState(
+    openSummary && can("viewSummary") ? "Tender Summary" : "Overview",
+  );
+  const [fullFacts, setFullFacts] = useState<Tender["facts"]>();
+  useEffect(() => {
+    if (!tender || tab !== "Tender Summary" || !can("viewSummary")) return;
+    let active = true;
+    void savedSummaryFacts(tender).then((facts) => {
+      if (active) setFullFacts(facts);
+    });
+    return () => {
+      active = false;
+    };
+  }, [tab, tender, can]);
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const currentResult = tender ?? result;
+  const canComplete = can("editProjects") && !!(onSaveTender || onComplete);
+  const [priorityError, setPriorityError] = useState(false);
+  const [studio, setStudio] = useState<"bid" | "estimating" | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [, refreshProgress] = useState(0);
+  const projectId = tender?.id ?? "sample-" + projects.indexOf(project);
+
+  useEffect(() => {
+    const refresh = () => refreshProgress((n) => n + 1);
+    window.addEventListener("tender-work", refresh);
+    return () => window.removeEventListener("tender-work", refresh);
+  }, []);
+  const lessonContext = {
+    id: tender?.id ?? `sample-${projects.indexOf(project)}`,
+    title: project[0],
+    client: project[1],
+    scope: tender?.scope ?? "",
+  };
+  if (studio === "bid" && can("editBids"))
+    return (
+      <>
+        <Suspense fallback={<p role="status">Loading Bid Studio…</p>}>
+          <BidStudio
+            project={project[0]}
+            onBack={() => changePage(() => setStudio(null), "back")}
+          />
+        </Suspense>
+        <div className="fixed bottom-16 right-4 z-40 sm:bottom-5 sm:right-6">
+          <TenderLessons {...lessonContext} section="Bid Writing" />
+        </div>
+      </>
+    );
+  if (studio === "estimating" && can("estimate"))
+    return (
+      <Suspense fallback={<p role="status">Loading estimating…</p>}>
+        <EstimatingStudio
+          onBack={() => changePage(() => setStudio(null), "back")}
+          project={lessonContext}
+        />
+      </Suspense>
+    );
+  const tabs = tender
+    ? ([
+        ["Overview", Eye],
+        ["Tender Summary", ClipboardList],
+        ["Contract Review", FileCheck2],
+        ["Missing Documents", FileQuestion],
+        ["Named Suppliers", Building2],
+        ["Team", Users],
+        ["Updates", MessageSquare],
+      ] as const)
+    : ([
+        ["Overview", Eye],
+        ["Tender Summary", ClipboardList],
+        ["Contract Review", FileCheck2],
+        ["Missing Documents", FileQuestion],
+        ["Named Suppliers", Building2],
+      ] as const);
+  const visibleTabs = tabs.filter(([name]) => {
+    switch (name) {
+      case "Tender Summary":
+        return can("viewSummary");
+      case "Updates":
+        return can("viewUpdates");
+      case "Contract Review":
+        return can("viewContracts");
+      case "Missing Documents":
+        return can("viewDocuments");
+      case "Named Suppliers":
+        return can("viewSuppliers");
+      case "Team":
+        return can("viewTeam");
+      default:
+        return true;
+    }
+  });
+  const [price, quality] = (
+    tender ? (tender.priceQuality ?? "") : "60 / 40"
+  ).split("/");
+  const evaluationWeights = [price, quality, tender?.socialValue]
+    .map((value) => value?.trim() || "—")
+    .join(" / ");
+  const currentTab = visibleTabs.some(([name]) => name === tab)
+    ? tab
+    : "Overview";
+  return (
+    <div className="relative z-10 min-h-screen pt-5">
+      {currentTab === "Overview" && <Assistant focus={projectId} />}
+      <div className="mb-3 flex items-center justify-between">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-2 border-0 bg-transparent text-[11px] font-semibold text-neutral-500"
+        >
+          <ArrowLeft className="size-4" />
+          All projects
+        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {actionError && <span role="alert">{actionError}</span>}
+          {canComplete &&
+            status !== "Completed" &&
+            status !== "Awaiting outcome" && (
+              <button
+                className="action-secondary"
+                onClick={() => {
+                  const ok =
+                    tender && onSaveTender
+                      ? onSaveTender({
+                          ...tender,
+                          status: "Awaiting outcome",
+                          estimating: false,
+                        })
+                      : onSubmitTender?.();
+                  setActionError(ok ? "" : "Could not save the submission.");
+                }}
+              >
+                Mark as submitted
+              </button>
+            )}
+          {canComplete && (
+            <button
+              type="button"
+              onClick={() => setCompletionOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold hover:border-accent"
+            >
+              <FileCheck2 className="size-4" />
+              {status === "Completed" ? "Edit outcome" : "Record outcome"}
+            </button>
+          )}
+          {tender && can("postUpdates") && (
+            <button
+              type="button"
+              onClick={() => setTab("Updates")}
+              className="flex items-center gap-2 rounded-xl bg-neutral-900 px-3 py-2 text-[10px] font-semibold text-white"
+            >
+              <MessageSquare className="size-4" /> Add update
+            </button>
+          )}
+        </div>
+      </div>
+      {completionOpen && canComplete && (
+        <CompleteProjectDialog
+          title={project[0]}
+          existing={currentResult}
+          onClose={() => setCompletionOpen(false)}
+          onSave={(value) => {
+            if (!can("editProjects")) return false;
+            return tender && onSaveTender
+              ? onSaveTender({
+                  ...tender,
+                  ...value,
+                  status: "Completed",
+                  estimating: undefined,
+                })
+              : (onComplete?.(value) ?? false);
+          }}
+        />
+      )}
+      <section className="card p-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {can("changePriority") ? (
+                <label className="flex items-center gap-2 text-xs font-semibold">
+                  Priority
+                  <select
+                    aria-label="Project priority"
+                    disabled={!can("changePriority")}
+                    value={priority}
+                    className={`rounded-lg border border-neutral-200 px-2 py-1 text-xs ${priorityClass[priority]}`}
+                    onChange={(event) => {
+                      if (!can("changePriority")) return;
+                      const value = projectPriorities.find(
+                        (option) => option === event.currentTarget.value,
+                      );
+                      if (!value) return;
+                      const saved =
+                        tender && onSaveTender
+                          ? onSaveTender({ ...tender, priority: value })
+                          : onChangePriority?.(value);
+                      setPriorityError(!saved);
+                    }}
+                  >
+                    {projectPriorities.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priorityClass[priority]}`}
+                >
+                  {priority}
+                </span>
+              )}
+              <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[10px] font-semibold">
+                {status}
+              </span>
+              {currentResult?.outcome && (
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${currentResult.outcome === "Won" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}
+                >
+                  {currentResult.outcome}
+                </span>
+              )}
+              <span
+                className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-semibold"
+                title="Updated from completed tender tasks"
+              >
+                Progress{" "}
+                {tenderProgress(
+                  projectId,
+                  status,
+                  tender?.progress ?? result?.progress ?? project[3],
+                  tender?.files.length,
+                  tender?.registers?.contractTerms?.length,
+                )}
+                %
+              </span>
+            </div>
+            {priorityError && (
+              <p role="alert" className="text-xs text-rose-700">
+                Could not save priority.
+              </p>
+            )}
+            <h1 className="font-display mb-2 mt-4 text-2xl [overflow-wrap:anywhere]">
+              {project[0]}
+            </h1>
+            <p className="flex items-center gap-2 text-xs text-neutral-500">
+              <Building2 className="size-4" />
+              {project[1]}
+            </p>
+          </div>
+          {can("viewTeam") && (
+            <div className="flex items-center gap-3">
+              <span className="text-[10px] text-neutral-400">Team</span>
+              <div className="flex -space-x-2">
+                {(tender
+                  ? participantLines(tender.participants).map((entry) =>
+                      entry
+                        .split(" — ")[0]
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((word) => word[0])
+                        .join("")
+                        .toUpperCase(),
+                    )
+                  : ["RV", "MK", "AL", "JS"]
+                )
+                  .slice(0, Math.min(team, 4))
+                  .map((x, index) => (
+                    <i
+                      className="grid size-9 place-items-center rounded-full border-2 border-white bg-neutral-900 text-[9px] font-bold not-italic text-white"
+                      key={index}
+                    >
+                      {x}
+                    </i>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-neutral-100 pt-5 sm:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]">
+          <InfoCard
+            label="Project value"
+            value={project[2]}
+            icon={CircleDollarSign}
+          />
+          <InfoCard
+            label="Price / Quality / Social Value"
+            value={evaluationWeights}
+            icon={Target}
+          />
+          {tender && (
+            <InfoCard label="Participants" value={String(team)} icon={Users} />
+          )}
+          <InfoCard label="Return date" value={project[4]} icon={Clock3} />
+          {tender ? (
+            <InfoCard
+              label="Tender documents"
+              value={String(tender.files.length)}
+              icon={FileText}
+            />
+          ) : (
+            <InfoCard label="Time remaining" value="5 days" icon={Clock3} />
+          )}
+        </div>
+        {can("viewDocuments") && currentResult?.outcomeAttachment && (
+          <a
+            className="mt-4 inline-flex max-w-full items-center gap-2 break-all text-xs font-semibold text-blue-700 hover:underline"
+            href={`data:application/octet-stream;base64,${currentResult.outcomeAttachment.base64}`}
+            download={currentResult.outcomeAttachment.name}
+          >
+            <Download className="size-4 shrink-0" aria-hidden="true" />
+            Outcome attachment: {currentResult.outcomeAttachment.name}
+          </a>
+        )}
+        <div className="mt-6">
+          <h3 className="font-display text-sm">Project description</h3>
+          <p className="max-w-5xl text-xs leading-6 text-neutral-500">
+            {tender
+              ? tender.scope || "No scope added yet."
+              : "A comprehensive tender covering design, construction and delivery services. This workspace brings commercial inputs, quality responses, contract review and supplier information together for a coordinated submission."}
+          </p>
+        </div>
+      </section>
+      <div className="my-4 flex gap-1 overflow-x-auto rounded-2xl border border-neutral-200 bg-white p-1.5">
+        {visibleTabs.map(([name, Icon]) => (
+          <button
+            onClick={() => setTab(name)}
+            className={`relative flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-[11px] font-semibold ${currentTab === name ? "text-white" : "text-neutral-500"}`}
+            key={name}
+          >
+            {currentTab === name && (
+              <motion.i
+                layoutId="redesign-tab"
+                className="absolute inset-0 rounded-xl bg-neutral-900"
+              />
+            )}
+            <Icon className="relative z-10 size-4" />
+            <span className="relative z-10">
+              {name === "Missing Documents" && !can("manageDocuments")
+                ? "Tender Documents"
+                : name}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div key={currentTab} className="project-tab-content">
+        {(currentTab === "Tender Summary" ||
+          currentTab === "Contract Review") && (
+          <div className="mb-3 flex justify-end gap-2">
+            {(["xlsx", "docx"] as const).map((format) => (
+              <button
+                key={format}
+                className="action-secondary"
+                onClick={async () =>
+                  downloadReport(
+                    project[0] + " - " + currentTab,
+                    reportRows(
+                      project,
+                      tender,
+                      status,
+                      currentTab,
+                      can("viewSummary"),
+                      tender && can("viewSummary")
+                        ? await savedSummaryFacts(tender)
+                        : undefined,
+                    ),
+                    format,
+                  )
+                }
+              >
+                Download {format === "xlsx" ? "Excel" : "Word"}
+              </button>
+            ))}
+          </div>
+        )}
+        {currentTab === "Overview" ? (
+          <OverviewGrid
+            tender={tender}
+            onSaveTender={onSaveTender}
+            onTab={setTab}
+            onOpenBidStudio={() => changePage(() => setStudio("bid"))}
+            onOpenEstimating={() => changePage(() => setStudio("estimating"))}
+          />
+        ) : currentTab === "Missing Documents" &&
+          tender &&
+          !can("manageDocuments") ? (
+          <section className="card p-5">
+            <PackCoverage tender={tender}>
+              {tender.registers?.documentChecklist
+                ?.filter((r) => !/^(index:|return:)/.test(r.id))
+                .map((r) => (
+                  <p className="my-2 text-sm" key={r.id}>
+                    <b>{r.name}</b> · {r.status}
+                    <br />
+                    {r.detail}
+                  </p>
+                ))}
+              <TenderDocuments tender={tender} />
+            </PackCoverage>
+          </section>
+        ) : tender && onSaveTender ? (
+          <TenderWorkspacePanel
+            fullFacts={fullFacts}
+            key={currentTab}
+            tab={currentTab}
+            tender={tender}
+            onSave={onSaveTender}
+          />
+        ) : (
+          <ProjectSection tab={currentTab} project={project} />
+        )}
+      </div>
+      {(currentTab === "Updates" || currentTab === "Tender Summary") && (
+        <div className="fixed bottom-16 right-4 z-40 sm:bottom-5 sm:right-6">
+          <TenderLessons {...lessonContext} section="Bid Administration" />
+        </div>
+      )}
+    </div>
+  );
+}
+function OverviewGrid({
+  tender,
+  onTab,
+  onOpenBidStudio,
+  onOpenEstimating,
+  onSaveTender,
+}: {
+  tender?: Tender;
+  onTab: (tab: string) => void;
+  onOpenBidStudio: () => void;
+  onOpenEstimating: () => void;
+  onSaveTender?: (tender: Tender) => boolean;
+}) {
+  const { can } = useRoleAccess();
+  const actions = [
+    [Calculator, "Estimating", "text-blue-600 bg-blue-50", "estimate"],
+    [
+      Bell,
+      "Bid Administration",
+      "text-blue-600 bg-blue-50",
+      tender ? "viewUpdates" : "viewSummary",
+    ],
+    [PenTool, "Bid Writing", "text-violet-600 bg-violet-50", "editBids"],
+    [FolderOpen, "Tender Documents", "text-sky-600 bg-sky-50", "viewDocuments"],
+  ] as const;
+  const visibleActions = actions.filter(([, , , permission]) =>
+    can(permission),
+  );
+  return (
+    <div className="space-y-4">
+      {visibleActions.length > 0 && (
+        <section>
+          <h3 className="font-display mb-3 mt-0 text-sm">Project actions</h3>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {visibleActions.map(([Icon, label, colour]) => (
+              <motion.button
+                onClick={() =>
+                  label === "Bid Writing"
+                    ? onOpenBidStudio()
+                    : label === "Estimating"
+                      ? onOpenEstimating()
+                      : onTab(
+                          label === "Tender Documents"
+                            ? "Missing Documents"
+                            : tender
+                              ? "Updates"
+                              : "Tender Summary",
+                        )
+                }
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.98 }}
+                className="card group flex min-h-28 flex-col items-start justify-between p-5 text-left"
+                key={label}
+              >
+                <Icon className={`size-6 rounded-lg p-1 ${colour}`} />
+                <div className="flex w-full items-center justify-between">
+                  <b className="text-sm">{label}</b>
+                  <ArrowUpRight className="size-4 text-neutral-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-neutral-900" />
+                </div>
+              </motion.button>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {can("viewDocuments") &&
+          (tender ? (
+            <ProjectDocumentsCard tender={tender} onSave={onSaveTender} />
+          ) : (
+            <section className="card p-5">
+              <h3 className="font-display mt-0 text-sm">Recent documents</h3>
+              {[
+                ["Technical Specifications.pdf", "2.4 MB"],
+                ["Architectural Drawings.dwg", "15.2 MB"],
+                ["Bill of Quantities.xlsx", "890 KB"],
+                ["Site Survey Report.pdf", "3.1 MB"],
+              ].map((x, index) => (
+                <div
+                  className="mt-2 flex items-center gap-3 rounded-xl bg-neutral-50 p-3"
+                  key={index}
+                >
+                  <FileText className="size-4" />
+                  <div className="min-w-0 flex-1">
+                    <b className="block truncate text-[11px]">{x[0]}</b>
+                    <span className="text-[9px] text-neutral-400">{x[1]}</span>
+                  </div>
+                  <Download className="size-4 text-neutral-400" />
+                </div>
+              ))}
+            </section>
+          ))}
+        {can("viewUpdates") && (
+          <section className="card p-5">
+            <h3 className="font-display mt-0 text-sm">Recent activity</h3>
+            {tender && !tender.updates?.length && (
+              <p className="text-xs text-neutral-500">No updates posted yet.</p>
+            )}
+            {(tender
+              ? (tender.updates ?? [])
+                  .slice(0, 4)
+                  .map((update) => [
+                    update.text,
+                    new Date(update.createdAt).toLocaleDateString("en-GB"),
+                  ])
+              : [
+                  ["Document uploaded", "Technical Specifications.pdf"],
+                  ["Contract reviewed", "2 clauses require attention"],
+                  ["Comment added", "Clarification requested"],
+                  ["Deadline updated", "Return date confirmed"],
+                ]
+            ).map((x, i) => (
+              <div
+                className="flex gap-3 border-b border-neutral-100 py-3 last:border-0"
+                key={i}
+              >
+                <i
+                  className={`mt-1 size-2 rounded-full ${i === 1 ? "bg-amber-500" : i === 2 ? "bg-violet-500" : "bg-blue-500"}`}
+                />
+                <div>
+                  <b className="block text-[11px]">{x[0]}</b>
+                  <span className="text-[9px] text-neutral-400">{x[1]}</span>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+function ProjectStat({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: string;
+  note: string;
+}) {
+  return (
+    <div className="card p-4">
+      <span className="text-[11px] text-neutral-500">{label}</span>
+      <b className="font-display my-2 block text-xl">{value}</b>
+      <small className="text-[10px] text-neutral-400">{note}</small>
+    </div>
+  );
+}

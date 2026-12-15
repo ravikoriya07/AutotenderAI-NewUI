@@ -1,0 +1,292 @@
+import { changePage } from "../shared/changePage";
+import { Assistant } from "../shared/Assistant";
+import { readPermissions, RoleAccess } from "../features/settings/roleAccess";
+import type React from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { MotionConfig, motion, useReducedMotion } from "framer-motion";
+import {
+  LayoutDashboard,
+  FolderKanban,
+  Library,
+  ChartNoAxesCombined,
+  UserRound,
+  Settings,
+  Sparkles,
+  Moon,
+  Sun,
+} from "lucide-react";
+import { Dashboard } from "../features/dashboard/Dashboard";
+import { Projects } from "../features/projects/Projects";
+import { Documents } from "../features/library/Library";
+import { AccountSettings } from "../features/account/AccountSettings";
+import { SettingsPage } from "../features/settings/SettingsPage";
+
+const Analytics = lazy(() => import("../Analytics"));
+type Page =
+  | "Dashboard"
+  | "Projects"
+  | "Completed projects"
+  | "Library"
+  | "Analytics"
+  | "Account"
+  | "Settings";
+const mainNav = [
+  ["Dashboard", LayoutDashboard],
+  ["Projects", FolderKanban],
+  ["Library", Library],
+  ["Analytics", ChartNoAxesCombined],
+] as const;
+const utilityNav = [
+  ["Account", UserRound],
+  ["Settings", Settings],
+] as const;
+const activeIndicatorSpring = {
+  type: "spring",
+  stiffness: 440,
+  damping: 34,
+} as const;
+
+function NavRail({
+  items,
+  page,
+  setPage,
+  layout,
+}: {
+  items: readonly (readonly [string, React.ElementType])[];
+  page: Page;
+  setPage: (p: Page) => void;
+  layout: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-[28px] border border-black/[.05] bg-white p-1.5 shadow-[0_14px_40px_rgba(30,28,25,.10)]">
+      {items.map(([name, Icon]) => (
+        <button
+          aria-label={name}
+          onClick={() => setPage(name as Page)}
+          className={`tip relative grid size-10 place-items-center rounded-full transition-colors ${page === name || (page === "Completed projects" && name === "Projects") ? "text-white" : "text-neutral-700 hover:bg-neutral-100"}`}
+          key={name}
+        >
+          {(page === name ||
+            (page === "Completed projects" && name === "Projects")) && (
+            <motion.i
+              layoutId={layout}
+              className="absolute inset-0 rounded-full bg-neutral-950"
+              transition={activeIndicatorSpring}
+            />
+          )}
+          <Icon className="relative z-10 size-[17px]" strokeWidth={1.8} />
+          <span className="tooltip">{name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+export function App() {
+  const [role, setRole] = useState("Workspace owner");
+  const [page, setPage] = useState<Page>("Dashboard");
+  const [projectToOpen, setProjectToOpen] = useState<string>();
+  const navigate = (target: Page) => {
+    const order: Page[] = [
+      "Dashboard",
+      "Projects",
+      "Completed projects",
+      "Library",
+      "Analytics",
+      "Account",
+      "Settings",
+    ];
+    changePage(
+      () => {
+        setProjectToOpen(undefined);
+        setPage(target);
+      },
+      order.indexOf(target) < order.indexOf(page) ? "back" : "forward",
+      target === page,
+    );
+  };
+  const [dark, setDark] = useState(
+    () => localStorage.getItem("autotender-theme") === "dark",
+  );
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("autotender-theme", dark ? "dark" : "light");
+  }, [dark]);
+  const permissions = readPermissions()[role] ?? [];
+  const canOpenSettings =
+    permissions.includes("manageMembers") ||
+    permissions.includes("manageRoles");
+  const canOpenPage = (target: Page) => {
+    switch (target) {
+      case "Account":
+        return true;
+      case "Settings":
+        return canOpenSettings;
+      case "Library":
+        return permissions.includes("viewDocuments");
+      case "Analytics":
+        return permissions.includes("viewAnalytics");
+      default:
+        return permissions.includes("viewProjects");
+    }
+  };
+  return (
+    <RoleAccess.Provider
+      value={{
+        role,
+        preview: (name) => {
+          setRole(name);
+          navigate(
+            readPermissions()[name]?.includes("viewProjects")
+              ? "Projects"
+              : "Account",
+          );
+        },
+      }}
+    >
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-screen">
+          <aside className="app-rail fixed left-5 top-0 z-50 flex h-screen w-12 flex-col items-center py-6">
+            <div className="mb-8 grid size-11 place-items-center rounded-2xl bg-neutral-950 text-white shadow-xl">
+              <Sparkles className="size-[18px]" />
+            </div>
+            <NavRail
+              items={mainNav.filter(([name]) => canOpenPage(name))}
+              page={page}
+              setPage={navigate}
+              layout="main-dot"
+            />
+            <div className="mt-auto">
+              <NavRail
+                items={utilityNav.filter(
+                  ([name]) => name !== "Settings" || canOpenSettings,
+                )}
+                page={page}
+                setPage={navigate}
+                layout="utility-dot"
+              />
+            </div>
+          </aside>
+          <div className="app-content pl-[92px] pr-7" data-page={page}>
+            <Header
+              dark={dark}
+              onToggleTheme={() => setDark((value) => !value)}
+            />
+            {role !== "Workspace owner" && (
+              <div className="app-frame mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-neutral-900">
+                <span>
+                  Role preview: <b>{role}</b>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRole("Workspace owner");
+                    navigate("Settings");
+                  }}
+                  className="rounded-lg bg-neutral-900 px-3 py-2 text-xs text-white"
+                >
+                  Exit role preview
+                </button>
+              </div>
+            )}
+            <main key={page} className="app-frame page-surface mx-auto pb-10">
+              {page === "Dashboard" && canOpenPage(page) && (
+                <Assistant key={role} focus="" />
+              )}
+              {!canOpenPage(page) ? (
+                <p className="card p-5" role="status">
+                  This role cannot access this section.
+                </p>
+              ) : page === "Dashboard" ? (
+                <Dashboard
+                  onOpenProjects={() => navigate("Projects")}
+                  onOpenProject={(id) => {
+                    changePage(() => {
+                      setProjectToOpen(id);
+                      setPage("Projects");
+                    });
+                  }}
+                />
+              ) : page === "Projects" || page === "Completed projects" ? (
+                <Projects
+                  archived={page === "Completed projects"}
+                  initialProjectId={projectToOpen}
+                  onArchive={() =>
+                    navigate(
+                      page === "Completed projects"
+                        ? "Projects"
+                        : "Completed projects",
+                    )
+                  }
+                />
+              ) : page === "Library" ? (
+                <Documents />
+              ) : page === "Analytics" ? (
+                <Suspense fallback={<p role="status">Loading analytics…</p>}>
+                  <Analytics />
+                </Suspense>
+              ) : page === "Settings" ? (
+                <SettingsPage />
+              ) : page === "Account" ? (
+                <AccountSettings />
+              ) : null}
+            </main>
+          </div>
+        </div>
+      </MotionConfig>
+    </RoleAccess.Provider>
+  );
+}
+function Header({
+  dark,
+  onToggleTheme,
+}: {
+  dark: boolean;
+  onToggleTheme: () => void;
+}) {
+  const reducedMotion = useReducedMotion();
+  return (
+    <>
+      <header className="app-frame mx-auto flex h-[82px] items-center">
+        <div id="module-chat-launcher" />
+        <div
+          role="group"
+          aria-label="Theme"
+          className="inline-flex shrink-0 gap-1.5 rounded-[28px] border border-black/[.05] bg-white p-1.5 shadow-sm"
+        >
+          {[
+            { label: "Light mode", icon: Sun, active: !dark },
+            { label: "Dark mode", icon: Moon, active: dark },
+          ].map(({ label, icon: Icon, active }) => (
+            <button
+              key={label}
+              type="button"
+              aria-label={label}
+              title={label}
+              aria-pressed={active}
+              onClick={() => {
+                if (!active) onToggleTheme();
+              }}
+              className={`relative grid size-10 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "text-white" : "text-neutral-700 hover:bg-neutral-100"}`}
+            >
+              {active && (
+                <motion.i
+                  aria-hidden="true"
+                  layoutId="theme-active-indicator"
+                  className="absolute inset-0 rounded-full bg-neutral-950"
+                  transition={
+                    reducedMotion ? { duration: 0 } : activeIndicatorSpring
+                  }
+                />
+              )}
+              <Icon
+                className="relative z-10 size-[17px]"
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+            </button>
+          ))}
+        </div>
+      </header>
+    </>
+  );
+}
