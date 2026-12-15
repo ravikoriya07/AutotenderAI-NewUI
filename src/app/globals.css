@@ -86,7 +86,7 @@
 
 @layer base {
   html {
-    font-size: 14px;
+    /* Base size follows the client UI: browser default (16px). */
     overflow-x: hidden;
   }
   * {
