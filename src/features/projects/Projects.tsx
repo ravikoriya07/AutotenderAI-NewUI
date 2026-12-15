@@ -398,15 +398,11 @@ export function Projects({
   const count = (status: string) =>
     statuses.filter((item) => item === status).length +
     tenders.filter((item) => (item.status ?? "New") === status).length;
-  // The server filters too; this keeps each tab right if it has not yet.
-  const items = projectList.projects
-    .filter((item) =>
-      archived
-        ? item.status === "Completed" &&
-          (outcomeFilter === "All" || item.outcome === outcomeFilter)
-        : filter === "All" || item.status === filter,
-    )
-    .map((project) => ({ project, tender: listItemTender(project) }));
+  // The server decides which projects belong to each tab.
+  const items = projectList.projects.map((project) => ({
+    project,
+    tender: listItemTender(project),
+  }));
   return (
     <div>
       {!archived && <Assistant focus="" />}
