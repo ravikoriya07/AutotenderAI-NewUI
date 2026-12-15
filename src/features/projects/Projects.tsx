@@ -71,6 +71,21 @@ import { TenderWorkspacePanel } from "./TenderWorkspacePanel";
 const BidStudio = lazy(() =>
   import("../bid-studio/BidStudio").then((m) => ({ default: m.BidStudio })),
 );
+// The tabs on a project's page; Overview is the project's own URL.
+const projectTabPaths = {
+  Overview: null,
+  "Tender Summary": "summary",
+  "Contract Review": "contract-review",
+  "Missing Documents": "documents",
+  "Named Suppliers": "suppliers",
+  Team: "team",
+  Updates: "updates",
+} as const satisfies Record<string, ProjectSectionPath | null>;
+type ProjectTabName = keyof typeof projectTabPaths;
+const projectTabFor = (section?: ProjectSectionPath): ProjectTabName =>
+  (Object.keys(projectTabPaths) as ProjectTabName[]).find(
+    (name) => projectTabPaths[name] === section,
+  ) ?? "Overview";
 // The pages inside Estimating, each at /projects/{id}/estimating/{page}.
 const estimatingPagePaths = {
   "Schedule of Works": "estimating/schedule-of-works",
@@ -150,7 +165,6 @@ export type OpenProjectOptions = { fromList?: boolean; before?: () => void };
 export function Projects({
   archived = false,
   projectId,
-  openSummary = false,
   projectSection,
   onOpenProjectSection,
   onArchive,
@@ -161,7 +175,6 @@ export function Projects({
   archived?: boolean;
   /** The project in the URL (/projects/{id}), if one is open. */
   projectId?: string;
-  openSummary?: boolean;
   /** The project section in the URL (/projects/{id}/{section}), if any. */
   projectSection?: ProjectSectionPath;
   onOpenProjectSection: (section: ProjectSectionPath | null) => void;
@@ -244,7 +257,6 @@ export function Projects({
     return (
       <ProjectDetail
         key={activeTender.id}
-        openSummary={openSummary}
         section={projectSection}
         onOpenSection={onOpenProjectSection}
         project={[
@@ -374,7 +386,6 @@ export function Projects({
     return (
       <ProjectDetail
         project={projects[selected]}
-        openSummary={openSummary}
         section={projectSection}
         onOpenSection={onOpenProjectSection}
         status={statuses[selected]}
@@ -673,7 +684,6 @@ function LoadMoreProjects({
 }
 function ProjectDetail({
   project,
-  openSummary,
   section,
   onOpenSection,
   status,
@@ -688,7 +698,6 @@ function ProjectDetail({
   onBack,
 }: {
   project: Project;
-  openSummary?: boolean;
   section?: ProjectSectionPath;
   onOpenSection: (section: ProjectSectionPath | null) => void;
   status: string;
@@ -703,9 +712,9 @@ function ProjectDetail({
   onBack: () => void;
 }) {
   const { can } = useRoleAccess();
-  const [tab, setTab] = useState(
-    openSummary && can("viewSummary") ? "Tender Summary" : "Overview",
-  );
+  // The open tab comes from the URL (/projects/{id}/{tab}).
+  const tab = projectTabFor(section);
+  const setTab = (name: ProjectTabName) => onOpenSection(projectTabPaths[name]);
   const [fullFacts, setFullFacts] = useState<Tender["facts"]>();
   useEffect(() => {
     if (!tender || tab !== "Tender Summary" || !can("viewSummary")) return;
@@ -1140,7 +1149,7 @@ function OverviewGrid({
   onSaveTender,
 }: {
   tender?: Tender;
-  onTab: (tab: string) => void;
+  onTab: (tab: ProjectTabName) => void;
   onOpenBidStudio: () => void;
   onOpenEstimating: () => void;
   onSaveTender?: (tender: Tender) => boolean;

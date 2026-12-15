@@ -26,8 +26,28 @@ export function isProjectId(id: string): boolean {
   return projectIdPattern.test(id) && id !== "completed";
 }
 
-// Full-screen parts of a project, each at /projects/{id}/{section}.
+// The tabs on a project's page, each at /projects/{id}/{tab}.
+const projectTabTitles = {
+  summary: "Tender Summary",
+  "contract-review": "Contract Review",
+  documents: "Documents",
+  suppliers: "Named Suppliers",
+  team: "Team",
+  updates: "Updates",
+} as const;
+
+export type ProjectTab = keyof typeof projectTabTitles;
+
+/** True for the project's overview (no section) and its tabs. */
+export function isProjectTab(
+  section: ProjectSection | null | undefined,
+): section is ProjectTab | null | undefined {
+  return !section || Object.hasOwn(projectTabTitles, section);
+}
+
+// Tabs and full-screen parts of a project, each at /projects/{id}/{section}.
 export const projectSectionTitles = {
+  ...projectTabTitles,
   estimating: "Estimating",
   "estimating/schedule-of-works": "Schedule of Works",
   "estimating/quantity-takeoff": "Quantity Takeoff",
