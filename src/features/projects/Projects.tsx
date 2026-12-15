@@ -28,6 +28,7 @@ import {
   Calculator,
   PenTool,
   FolderOpen,
+  Loader2,
   Bell,
 } from "lucide-react";
 import { CompleteProjectDialog } from "./CompleteProjectDialog";
@@ -94,6 +95,8 @@ const priorityClass: Record<Priority, string> = {
   Urgent: "bg-rose-50 text-rose-700",
 };
 const projectsPageSize = 12;
+// Test data loads instantly; this pause shows the loader the way an API call will.
+const projectsLoadDelay = 700;
 export function Projects({
   archived = false,
   initialProjectId,
@@ -544,9 +547,9 @@ export function Projects({
         })}
       </motion.div>
       {items.length > visibleCount && (
-        <LoadMoreSentinel
+        <LoadMoreProjects
           key={visibleCount}
-          onVisible={() =>
+          onLoad={() =>
             setShown({ key: listKey, count: visibleCount + projectsPageSize })
           }
         />
@@ -554,24 +557,34 @@ export function Projects({
     </div>
   );
 }
-function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
+function LoadMoreProjects({ onLoad }: { onLoad: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const onVisibleRef = useRef(onVisible);
-  onVisibleRef.current = onVisible;
+  const onLoadRef = useRef(onLoad);
+  onLoadRef.current = onLoad;
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting))
-          onVisibleRef.current();
-      },
-      { rootMargin: "200px" },
-    );
+    let timer: number | undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (timer === undefined && entries.some((entry) => entry.isIntersecting))
+        timer = window.setTimeout(() => onLoadRef.current(), projectsLoadDelay);
+    });
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
   }, []);
-  return <div ref={ref} aria-hidden="true" className="h-px" />;
+  return (
+    <div
+      ref={ref}
+      role="status"
+      className="flex items-center justify-center gap-2 py-6 text-[11px] text-neutral-500"
+    >
+      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      Loading more projects…
+    </div>
+  );
 }
 function ProjectDetail({
   project,
