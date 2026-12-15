@@ -34,29 +34,30 @@
 }
 
 @layer base {
+  /* Light palette from the client UI (client-ui-reference/src/index.css, Tailwind v4 colors). */
   :root {
-    --background: 220 8% 96%;
-    --foreground: 220 12% 18%;
-    --card: 220 8% 97%;
-    --card-foreground: 220 12% 18%;
-    --popover: 220 8% 97%;
-    --popover-foreground: 220 12% 18%;
-    --primary: 262 83% 58%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 220 10% 92%;
-    --secondary-foreground: 220 12% 22%;
-    --muted: 220 10% 92%;
-    --muted-foreground: 220 10% 42%;
-    --accent: 262 83% 58%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 220 12% 88%;
-    --input: 220 12% 88%;
-    --ring: 262 83% 58%;
+    --background: 40 10% 94%; /* #f1f0ee page */
+    --foreground: 40 5% 12%; /* #201f1d text */
+    --card: 0 0% 100%; /* white cards */
+    --card-foreground: 40 5% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 40 5% 12%;
+    --primary: 0 0% 9%; /* neutral-900: main buttons, active items */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 96%; /* neutral-100 */
+    --secondary-foreground: 0 0% 25%; /* neutral-700 */
+    --muted: 0 0% 96%; /* neutral-100 */
+    --muted-foreground: 0 0% 45%; /* neutral-500 */
+    --accent: 221 83% 53%; /* #2563eb client accent: links, focus */
+    --accent-foreground: 0 0% 100%;
+    --destructive: 344 100% 46%; /* rose-600 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 90%; /* neutral-200 */
+    --input: 0 0% 90%; /* neutral-200 */
+    --ring: 221 83% 53%; /* focus outline = accent */
     --radius: 0.5rem;
-    --sidebar: 222 47% 11%;
-    --sidebar-foreground: 210 40% 98%;
+    --sidebar: 0 0% 100%; /* client UI rail and header: white */
+    --sidebar-foreground: 40 5% 12%;
   }
 
   .dark {
