@@ -36,3 +36,11 @@ package-lock.json
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# new client UI design reference: keep its sources, not its installs/builds
+/client-ui-reference/node_modules
+/client-ui-reference/dist
+
+# vite cache, claude local state
+/.vite
+/.claude

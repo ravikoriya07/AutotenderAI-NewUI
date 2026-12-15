@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The new client UI design reference is not part of this app. */
+@source not "../../client-ui-reference";
 
 /* Theme: map CSS vars to Tailwind v4 utilities (same UI as v3 config) */
 @theme {

@@ -1,0 +1,209 @@
+#module-chat-launcher {
+  margin-left: auto;
+  position: relative;
+  z-index: 45;
+}
+#module-chat-launcher:not(:empty) {
+  margin-right: 10px;
+}
+.app-content {
+  --mc-width: clamp(350px, 25vw, 460px);
+  --mc-edge: 28px;
+  --mc-gap: 16px;
+  --mc-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.mc-toggle,
+.mc-panel {
+  --mc-paper: #fff;
+  --mc-text: #22212a;
+  --mc-muted: #666474;
+  --mc-line: #e1dfe7;
+  --mc-soft: #f6f5f9;
+  --mc-accent: #6949bd;
+  color: var(--mc-text);
+  background: var(--mc-paper);
+}
+.dark :is(.mc-toggle, .mc-panel) {
+  --mc-paper: #28262c;
+  --mc-text: #f5f2f9;
+  --mc-muted: #c6c0ce;
+  --mc-line: #4d4853;
+  --mc-soft: #332f39;
+  --mc-accent: #c7afff;
+}
+.mc-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid var(--mc-line);
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: 0 2px 5px #251c3408;
+}
+.mc-toggle svg,
+.mc-welcome > svg {
+  color: var(--mc-accent);
+}
+.mc-toggle:hover,
+.mc-toggle[aria-expanded="true"] {
+  background: var(--mc-soft);
+}
+.mc-panel {
+  position: fixed;
+  inset: 82px var(--mc-edge) var(--mc-bottom) auto;
+  width: var(--mc-width);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mc-line);
+  border-radius: 20px;
+  box-shadow: 0 12px 40px #201b331a;
+  overflow: hidden;
+}
+@media (min-width: 1100px) {
+  .app-content:has(.mc-panel) > main {
+    width: calc(100% - var(--mc-width) - var(--mc-gap));
+    margin-inline: 0 auto;
+  }
+}
+.mc-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--mc-line);
+}
+.mc-panel header div {
+  min-width: 0;
+}
+.mc-panel header strong,
+.mc-panel header small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mc-panel small {
+  font-size: 11px;
+  color: var(--mc-muted);
+}
+.mc-panel header button,
+.mc-compose button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--mc-soft);
+}
+.mc-thread {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  background: var(--mc-soft);
+  font-size: 13px;
+}
+.mc-welcome {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 8px;
+}
+.mc-welcome button {
+  border: 1px solid var(--mc-line);
+  border-radius: 12px;
+  background: var(--mc-paper);
+  padding: 8px 12px;
+}
+.mc-pair {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.mc-pair p {
+  margin: 0;
+  padding: 10px 13px;
+  border-radius: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.mc-question {
+  justify-self: end;
+  background: #302836;
+  color: white;
+  max-width: 88%;
+}
+.mc-answer {
+  justify-self: start;
+  background: var(--mc-paper);
+  border: 1px solid var(--mc-line);
+}
+.mc-panel form {
+  padding: 12px;
+}
+.mc-panel form small {
+  display: block;
+  margin: 6px 4px 0;
+}
+.mc-compose {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid var(--mc-line);
+  border-radius: 14px;
+}
+.mc-compose:focus-within {
+  border-color: var(--mc-accent);
+}
+.mc-compose textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  min-height: 46px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.mc-compose button {
+  background: var(--mc-text);
+  color: var(--mc-paper);
+}
+.mc-compose button:disabled {
+  opacity: 0.45;
+}
+@media (max-width: 639px) {
+  .mc-panel {
+    inset: 68px 10px max(68px, calc(56px + env(safe-area-inset-bottom))) auto;
+    width: min(395px, calc(100% - 20px));
+  }
+  .mc-compose textarea {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mc-panel {
+    animation: mc-open 0.16s ease-out;
+  }
+  @keyframes mc-open {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
