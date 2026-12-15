@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { clearAuthSession, getAuthToken } from "@/lib/authStorage";
 import { verifyToken } from "@/services/authService";
+import { authPath, safeReturnPath } from "@/lib/appRoutes";
 
 const PUBLIC_ROUTES = new Set(["/login", "/register"]);
 
@@ -36,8 +37,10 @@ export function AuthGate({ children }: AuthGateProps) {
         try {
           await verifyToken(token);
           if (cancelled) return;
-          // Live app opens /projects; the client UI starts at its dashboard.
-          router.replace("/dashboard");
+          // Live app opens /projects; the client UI starts at its dashboard,
+          // or returns to the page the person was trying to open.
+          const next = new URLSearchParams(window.location.search).get("next");
+          router.replace(safeReturnPath(next) ?? "/dashboard");
         } catch {
           clearAuthSession();
           if (!cancelled) setChecking(false);
@@ -47,7 +50,7 @@ export function AuthGate({ children }: AuthGateProps) {
 
       if (!token) {
         clearAuthSession();
-        router.replace("/login");
+        router.replace(authPath("/login", window.location.pathname));
         // Keep loader until navigation — avoid mounting protected pages without auth.
         return;
       }
@@ -57,7 +60,7 @@ export function AuthGate({ children }: AuthGateProps) {
         if (!cancelled) setChecking(false);
       } catch {
         clearAuthSession();
-        router.replace("/login");
+        router.replace(authPath("/login", window.location.pathname));
         return;
       }
     }

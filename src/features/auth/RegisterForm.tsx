@@ -12,6 +12,7 @@ import {
 } from "@/lib/validations/registerSchema";
 import { registerUser } from "@/services/authService";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
+import { authPath } from "@/lib/appRoutes";
 import { AuthField, AuthNotice } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
 
@@ -24,7 +25,7 @@ function getRegisterErrorMessage(err: unknown): string {
   return getApiErrorDetailMessage(err, fallback);
 }
 
-export function RegisterForm() {
+export function RegisterForm({ next }: { next?: string }) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -51,7 +52,7 @@ export function RegisterForm() {
         email: values.email,
         password: values.password,
       });
-      router.push("/login?registered=1");
+      router.push(authPath("/login", next, { registered: "1" }));
     } catch (err) {
       setFormError(getRegisterErrorMessage(err));
     }
@@ -109,7 +110,10 @@ export function RegisterForm() {
       />
       <p className="mb-0 mt-[18px] text-center text-[11px] text-neutral-500">
         Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-blue-600">
+        <Link
+          href={authPath("/login", next)}
+          className="font-semibold text-blue-600"
+        >
           Log in
         </Link>
       </p>

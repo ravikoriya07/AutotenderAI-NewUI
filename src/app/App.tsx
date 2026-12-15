@@ -21,7 +21,7 @@ import { Documents } from "../features/library/Library";
 import { AccountSettings } from "../features/account/AccountSettings";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { LogoutButton } from "../features/auth/LogoutButton";
-import { appPagePaths, pageForPath, type AppPage } from "./appRoutes";
+import { appPagePaths, pageForPath, type AppPage } from "@/lib/appRoutes";
 
 const Analytics = lazy(() => import("../Analytics"));
 type Page = AppPage;

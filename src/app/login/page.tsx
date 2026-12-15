@@ -7,15 +7,18 @@ export const metadata: Metadata = { title: "Log in · AutoTender AI" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ registered?: string }>;
+  searchParams: Promise<{ registered?: string; next?: string | string[] }>;
 }) {
-  const { registered } = await searchParams;
+  const { registered, next } = await searchParams;
   return (
     <AuthLayout
       title="Welcome back"
       subtitle="Sign in to continue to your tender workspace."
     >
-      <LoginForm registered={registered === "1"} />
+      <LoginForm
+        registered={registered === "1"}
+        next={typeof next === "string" ? next : undefined}
+      />
     </AuthLayout>
   );
 }

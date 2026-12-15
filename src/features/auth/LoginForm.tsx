@@ -13,6 +13,7 @@ import {
 import { loginUser } from "@/services/authService";
 import { setAuthSession } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
+import { authPath, safeReturnPath } from "@/lib/appRoutes";
 import { AuthField, AuthNotice } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
 
@@ -33,7 +34,13 @@ function getLoginErrorMessage(err: unknown): string {
   return getApiErrorDetailMessage(err, fallback);
 }
 
-export function LoginForm({ registered }: { registered: boolean }) {
+export function LoginForm({
+  registered,
+  next,
+}: {
+  registered: boolean;
+  next?: string;
+}) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -53,7 +60,7 @@ export function LoginForm({ registered }: { registered: boolean }) {
         password: values.password,
       });
       setAuthSession(token, name, email);
-      router.push("/dashboard");
+      router.replace(safeReturnPath(next) ?? "/dashboard");
     } catch (err) {
       setFormError(getLoginErrorMessage(err));
     }
@@ -93,7 +100,10 @@ export function LoginForm({ registered }: { registered: boolean }) {
       />
       <p className="mb-0 mt-[18px] text-center text-[11px] text-neutral-500">
         Don&apos;t have an account?{" "}
-        <Link href="/register" className="font-semibold text-blue-600">
+        <Link
+          href={authPath("/register", next)}
+          className="font-semibold text-blue-600"
+        >
           Register
         </Link>
       </p>

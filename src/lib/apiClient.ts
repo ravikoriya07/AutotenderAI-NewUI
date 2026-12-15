@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance } from "axios";
 import { clearAuthSession, getAuthToken } from "@/lib/authStorage";
 import { globalLoaderStore } from "@/lib/globalLoaderStore";
+import { authPath } from "@/lib/appRoutes";
 
 const defaultHeaders = {
   Accept: "application/json",
@@ -47,7 +48,8 @@ function attachApiInterceptors(client: AxiosInstance): void {
           pathname === "/login" || pathname === "/register";
         if (!isPublicAuthPage) {
           clearAuthSession();
-          window.location.replace("/login");
+          // Come back to this page after logging in again.
+          window.location.replace(authPath("/login", pathname));
         }
       }
       return Promise.reject(error);
