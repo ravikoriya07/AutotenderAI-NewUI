@@ -26,20 +26,40 @@ export function isProjectId(id: string): boolean {
   return projectIdPattern.test(id) && id !== "completed";
 }
 
-export function projectPath(id: string): string {
-  return `${appPagePaths.Projects}/${id}`;
+// Full-screen parts of a project, each at /projects/{id}/{section}.
+export const projectSectionTitles = {
+  estimating: "Estimating",
+  "bid-writing": "Bid Writing",
+} as const;
+
+export type ProjectSection = keyof typeof projectSectionTitles;
+
+function isProjectSection(value: string): value is ProjectSection {
+  return Object.hasOwn(projectSectionTitles, value);
 }
 
-export type AppLocation = { page: AppPage; projectId?: string };
+export function projectPath(id: string, section?: ProjectSection): string {
+  const path = `${appPagePaths.Projects}/${id}`;
+  return section ? `${path}/${section}` : path;
+}
+
+export type AppLocation = {
+  page: AppPage;
+  projectId?: string;
+  projectSection?: ProjectSection;
+};
 
 /** The page (and project, for /projects/{id}) a URL path shows, or null. */
 export function locationForPath(pathname: string): AppLocation | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const page = pageForPath(path);
   if (page) return { page };
-  const project = /^\/projects\/([^/]+)$/.exec(path)?.[1];
-  return project && isProjectId(project)
-    ? { page: "Projects", projectId: project }
+  const [, project, section] =
+    /^\/projects\/([^/]+)(?:\/([^/]+))?$/.exec(path) ?? [];
+  if (!project || !isProjectId(project)) return null;
+  if (section === undefined) return { page: "Projects", projectId: project };
+  return isProjectSection(section)
+    ? { page: "Projects", projectId: project, projectSection: section }
     : null;
 }
 
@@ -52,7 +72,7 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
   const location = locationForPath(raw);
   if (!location) return null;
   return location.projectId
-    ? projectPath(location.projectId)
+    ? projectPath(location.projectId, location.projectSection)
     : appPagePaths[location.page];
 }
 

@@ -10,6 +10,10 @@ import { useRoleAccess } from "../settings/roleAccess";
 import { useProjectList } from "./useProjectList";
 import { useProjectLookup } from "./useProjectLookup";
 import { ProjectUnavailable } from "./ProjectUnavailable";
+import {
+  projectSectionTitles,
+  type ProjectSection as ProjectSectionPath,
+} from "@/lib/appRoutes";
 import type {
   ProjectListItem,
   ProjectListStatus,
@@ -136,6 +140,8 @@ export function Projects({
   archived = false,
   projectId,
   openSummary = false,
+  projectSection,
+  onOpenProjectSection,
   onArchive,
   onOpenProject,
   onCloseProject,
@@ -145,6 +151,9 @@ export function Projects({
   /** The project in the URL (/projects/{id}), if one is open. */
   projectId?: string;
   openSummary?: boolean;
+  /** The project section in the URL (/projects/{id}/{section}), if any. */
+  projectSection?: ProjectSectionPath;
+  onOpenProjectSection: (section: ProjectSectionPath | null) => void;
   onArchive: () => void;
   onOpenProject: (id: string, options?: OpenProjectOptions) => void;
   onCloseProject: () => void;
@@ -191,8 +200,11 @@ export function Projects({
   const openTitle =
     selected !== null ? projects[selected][0] : activeTender?.title;
   useEffect(() => {
-    if (openTitle) document.title = `${openTitle} · AutoTender AI`;
-  }, [openTitle]);
+    if (!openTitle) return;
+    document.title = projectSection
+      ? `${projectSectionTitles[projectSection]} · ${openTitle} · AutoTender AI`
+      : `${openTitle} · AutoTender AI`;
+  }, [openTitle, projectSection]);
   if (intakeOpen && can("createProjects"))
     return (
       <TenderIntake
@@ -222,6 +234,8 @@ export function Projects({
       <ProjectDetail
         key={activeTender.id}
         openSummary={openSummary}
+        section={projectSection}
+        onOpenSection={onOpenProjectSection}
         project={[
           activeTender.title,
           activeTender.client || "No client specified",
@@ -350,6 +364,8 @@ export function Projects({
       <ProjectDetail
         project={projects[selected]}
         openSummary={openSummary}
+        section={projectSection}
+        onOpenSection={onOpenProjectSection}
         status={statuses[selected]}
         priority={priorities[selected]}
         onChangePriority={(priority) => {
@@ -647,6 +663,8 @@ function LoadMoreProjects({
 function ProjectDetail({
   project,
   openSummary,
+  section,
+  onOpenSection,
   status,
   priority,
   team,
@@ -660,6 +678,8 @@ function ProjectDetail({
 }: {
   project: Project;
   openSummary?: boolean;
+  section?: ProjectSectionPath;
+  onOpenSection: (section: ProjectSectionPath | null) => void;
   status: string;
   priority: Priority;
   team: number;
@@ -690,7 +710,13 @@ function ProjectDetail({
   const currentResult = tender ?? result;
   const canComplete = can("editProjects") && !!(onSaveTender || onComplete);
   const [priorityError, setPriorityError] = useState(false);
-  const [studio, setStudio] = useState<"bid" | "estimating" | null>(null);
+  // The full-screen studio comes from the URL (/projects/{id}/{section}).
+  const studio =
+    section === "bid-writing"
+      ? "bid"
+      : section === "estimating"
+        ? "estimating"
+        : null;
   const [actionError, setActionError] = useState("");
   const [, refreshProgress] = useState(0);
   const projectId = tender?.id ?? "sample-" + projects.indexOf(project);
@@ -712,7 +738,7 @@ function ProjectDetail({
         <Suspense fallback={<p role="status">Loading Bid Studio…</p>}>
           <BidStudio
             project={project[0]}
-            onBack={() => changePage(() => setStudio(null), "back")}
+            onBack={() => onOpenSection(null)}
           />
         </Suspense>
         <div className="fixed bottom-16 right-4 z-40 sm:bottom-5 sm:right-6">
@@ -724,7 +750,7 @@ function ProjectDetail({
     return (
       <Suspense fallback={<p role="status">Loading estimating…</p>}>
         <EstimatingStudio
-          onBack={() => changePage(() => setStudio(null), "back")}
+          onBack={() => onOpenSection(null)}
           project={lessonContext}
         />
       </Suspense>
@@ -1050,8 +1076,8 @@ function ProjectDetail({
             tender={tender}
             onSaveTender={onSaveTender}
             onTab={setTab}
-            onOpenBidStudio={() => changePage(() => setStudio("bid"))}
-            onOpenEstimating={() => changePage(() => setStudio("estimating"))}
+            onOpenBidStudio={() => onOpenSection("bid-writing")}
+            onOpenEstimating={() => onOpenSection("estimating")}
           />
         ) : currentTab === "Missing Documents" &&
           tender &&

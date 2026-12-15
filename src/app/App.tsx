@@ -29,6 +29,7 @@ import {
   locationForPath,
   projectPath,
   type AppPage,
+  type ProjectSection,
 } from "@/lib/appRoutes";
 
 const Analytics = lazy(() => import("../Analytics"));
@@ -98,17 +99,27 @@ export function App() {
   const [page, setPage] = useState<Page>(
     () => locationForPath(window.location.pathname)?.page ?? "Dashboard",
   );
-  // The project in the URL (/projects/{id}); summary opens Tender Summary.
+  // The project in the URL (/projects/{id}[/{section}]); summary opens
+  // Tender Summary.
   const [openProject, setOpenProject] = useState<{
     id: string;
     summary: boolean;
+    section?: ProjectSection;
   } | null>(() => {
-    const id = locationForPath(window.location.pathname)?.projectId;
-    return id ? { id, summary: false } : null;
+    const location = locationForPath(window.location.pathname);
+    return location?.projectId
+      ? {
+          id: location.projectId,
+          summary: false,
+          section: location.projectSection,
+        }
+      : null;
   });
   // True when the open project was opened from the list, so closing it can go
   // Back to that list instead of adding a new history entry.
   const openedFromList = useRef(false);
+  // The same for a project section opened from the project's overview.
+  const sectionFromOverview = useRef(false);
   const navigate = (target: Page) => {
     showPagePath(target);
     openedFromList.current = false;
@@ -119,6 +130,24 @@ export function App() {
       },
       pageOrder.indexOf(target) < pageOrder.indexOf(page) ? "back" : "forward",
       target === page && !openProject,
+    );
+  };
+  const showProjectSection = (section: ProjectSection | null) => {
+    if (!openProject || (openProject.section ?? null) === section) return;
+    if (!section && sectionFromOverview.current) {
+      sectionFromOverview.current = false;
+      window.history.back(); // popstate shows the overview again
+      return;
+    }
+    window.history.pushState(
+      null,
+      "",
+      projectPath(openProject.id, section ?? undefined),
+    );
+    sectionFromOverview.current = Boolean(section) && !openProject.section;
+    changePage(
+      () => setOpenProject({ ...openProject, section: section ?? undefined }),
+      section ? "forward" : "back",
     );
   };
   const showProject = (
@@ -133,6 +162,7 @@ export function App() {
   ) => {
     window.history.pushState(null, "", projectPath(id));
     openedFromList.current = fromList;
+    sectionFromOverview.current = false;
     changePage(() => {
       before?.();
       setOpenProject({ id, summary });
@@ -166,14 +196,32 @@ export function App() {
         location.projectId && from.page === "Completed projects"
           ? from.page
           : location.page;
-      openedFromList.current =
-        Boolean(location.projectId) && !from.openProject && fromListPage;
-      const closing = Boolean(from.openProject) && !location.projectId;
+      const sameProject =
+        Boolean(location.projectId) &&
+        from.openProject?.id === location.projectId;
+      if (!sameProject)
+        openedFromList.current =
+          Boolean(location.projectId) && !from.openProject && fromListPage;
+      sectionFromOverview.current =
+        sameProject &&
+        Boolean(location.projectSection) &&
+        !from.openProject?.section;
+      const closing =
+        (Boolean(from.openProject) && !location.projectId) ||
+        (sameProject &&
+          Boolean(from.openProject?.section) &&
+          !location.projectSection);
       changePage(
         () => {
           setOpenProject(
             location.projectId
-              ? { id: location.projectId, summary: false }
+              ? {
+                  id: location.projectId,
+                  summary: sameProject
+                    ? (from.openProject?.summary ?? false)
+                    : false,
+                  section: location.projectSection,
+                }
               : null,
           );
           setPage(target);
@@ -182,7 +230,9 @@ export function App() {
           ? "back"
           : "forward",
         target === from.page &&
-          (from.openProject?.id ?? null) === (location.projectId ?? null),
+          (from.openProject?.id ?? null) === (location.projectId ?? null) &&
+          (from.openProject?.section ?? null) ===
+            (location.projectSection ?? null),
       );
     };
     window.addEventListener("popstate", showUrlPage);
@@ -298,6 +348,8 @@ export function App() {
                   archived={page === "Completed projects"}
                   projectId={openProject?.id}
                   openSummary={openProject?.summary}
+                  projectSection={openProject?.section}
+                  onOpenProjectSection={showProjectSection}
                   onOpenProject={showProject}
                   onCloseProject={closeProject}
                   onOpenDashboard={() => navigate("Dashboard")}
