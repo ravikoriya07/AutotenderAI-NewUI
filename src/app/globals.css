@@ -1,0 +1,204 @@
+@import "tailwindcss";
+
+/* Theme: map CSS vars to Tailwind v4 utilities (same UI as v3 config) */
+@theme {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@layer base {
+  :root {
+    --background: 220 8% 96%;
+    --foreground: 220 12% 18%;
+    --card: 220 8% 97%;
+    --card-foreground: 220 12% 18%;
+    --popover: 220 8% 97%;
+    --popover-foreground: 220 12% 18%;
+    --primary: 262 83% 58%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 220 10% 92%;
+    --secondary-foreground: 220 12% 22%;
+    --muted: 220 10% 92%;
+    --muted-foreground: 220 10% 42%;
+    --accent: 262 83% 58%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 220 12% 88%;
+    --input: 220 12% 88%;
+    --ring: 262 83% 58%;
+    --radius: 0.5rem;
+    --sidebar: 222 47% 11%;
+    --sidebar-foreground: 210 40% 98%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 262 83% 58%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 262 83% 58%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 262 83% 58%;
+    --sidebar: 222 47% 11%;
+    --sidebar-foreground: 210 40% 98%;
+  }
+}
+
+@layer base {
+  html {
+    font-size: 14px;
+    overflow-x: hidden;
+  }
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-light;
+  }
+
+  /* Clickable controls: pointer cursor app-wide */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  input[type="button"]:not(:disabled),
+  input[type="submit"]:not(:disabled),
+  input[type="reset"]:not(:disabled) {
+    cursor: pointer;
+  }
+  input[type="button"]:disabled,
+  input[type="submit"]:disabled,
+  input[type="reset"]:disabled {
+    cursor: not-allowed;
+  }
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  /**
+   * Library: deep-linked file row — animate **cells** (`td`) fill only.
+   * Do not use per-cell `inset` box-shadow (it draws a full rectangle on each `td` and shows
+   * as vertical seams between columns). The ring uses one `outline` on the `<tr>`.
+   */
+  @keyframes library-row-spotlight-fill {
+    0% {
+      background-color: rgb(139 92 246 / 0.24);
+    }
+    33% {
+      background-color: rgb(59 130 246 / 0.2);
+    }
+    66% {
+      background-color: rgb(244 63 94 / 0.18);
+    }
+    100% {
+      background-color: rgb(139 92 246 / 0.24);
+    }
+  }
+
+  @keyframes library-row-spotlight-ring {
+    0% {
+      outline-color: rgb(139 92 246 / 0.55);
+    }
+    33% {
+      outline-color: rgb(59 130 246 / 0.5);
+    }
+    66% {
+      outline-color: rgb(244 63 94 / 0.48);
+    }
+    100% {
+      outline-color: rgb(139 92 246 / 0.55);
+    }
+  }
+
+  /* Kill default row hover bg so it doesn’t hide the animation */
+  tr.library-deep-link-row,
+  tr.library-deep-link-row:hover {
+    background-color: transparent !important;
+  }
+
+  tr.library-deep-link-row {
+    outline: 2px solid rgb(139 92 246 / 0.55);
+    outline-offset: -2px;
+    animation: library-row-spotlight-ring 2.4s ease-in-out infinite;
+  }
+
+  tr.library-deep-link-row:hover {
+    animation: library-row-spotlight-ring 2.4s ease-in-out infinite;
+  }
+
+  tr.library-deep-link-row > td {
+    animation: library-row-spotlight-fill 2.4s ease-in-out infinite;
+    box-shadow: none !important;
+  }
+
+  tr.library-deep-link-row:hover > td {
+    animation: library-row-spotlight-fill 2.4s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    tr.library-deep-link-row {
+      animation: none;
+      outline-color: rgb(139 92 246 / 0.5);
+    }
+
+    tr.library-deep-link-row > td {
+      animation: none;
+      background-color: rgb(139 92 246 / 0.22);
+    }
+  }
+
+  @keyframes project-select-shake {
+    0%, 100% { transform: translateX(0); }
+    15%      { transform: translateX(-6px); }
+    30%      { transform: translateX(6px); }
+    45%      { transform: translateX(-4px); }
+    60%      { transform: translateX(4px); }
+    75%      { transform: translateX(-2px); }
+    90%      { transform: translateX(2px); }
+  }
+
+  .animate-project-select-shake {
+    animation: project-select-shake 0.45s ease-in-out;
+  }
+}
