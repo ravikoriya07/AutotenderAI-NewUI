@@ -28,6 +28,9 @@
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
+  /* Client UI fonts. layout.tsx loads them via next/font and sets these on <body>. */
+  --font-sans: "DM Sans", sans-serif;
+  --font-display: "Manrope", sans-serif;
 }
 
 @layer base {
@@ -90,7 +93,7 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground font-light;
+    @apply bg-background text-foreground;
   }
 
   /* Clickable controls: pointer cursor app-wide */
