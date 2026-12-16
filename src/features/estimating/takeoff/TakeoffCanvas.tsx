@@ -1,5 +1,6 @@
 import {
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,6 +10,7 @@ import {
 import { Loader2, Maximize, Minus, Plus } from "lucide-react";
 import { openDrawingPdf } from "../../../shared/pdfText";
 import type { TakeoffTool } from "./TakeoffToolbar";
+import type { CommittedRoi } from "./qtoStorage";
 
 type Viewport = { width: number; height: number };
 type PdfPage = {
@@ -47,6 +49,15 @@ const FIT_SIDE = 20;
 // How long the wheel must rest before the drawing is redrawn sharp.
 const SETTLE_MS = 140;
 
+// The analysis backend measures pages at pdf.js scale 2 (BACKEND_PDF_VIEWPORT_SCALE).
+export const BACKEND_SCALE = 2;
+// A box smaller than this (screen px) is a click, not a region (like old).
+const MIN_ROI_PX = 4;
+
+/** Draws a page's analysis layer: SVG in backend units; `k` = screen px per unit. */
+export type PageOverlay = (pageNumber: number, k: number) => ReactNode;
+type Draft = { page: number; x0: number; y0: number; x1: number; y1: number };
+
 const clampZoom = (s: number) => Math.min(Math.max(s, ZOOM_MIN), ZOOM_MAX);
 
 function loadError(err: unknown) {
@@ -65,9 +76,16 @@ function loadError(err: unknown) {
 export function TakeoffCanvas({
   file,
   tool,
+  drawRoi = false,
+  onRoi,
+  overlay,
 }: {
   file: File;
   tool: TakeoffTool;
+  /** Dragging on a page draws a region box (the AI tools). */
+  drawRoi?: boolean;
+  onRoi?: (roi: CommittedRoi) => void;
+  overlay?: PageOverlay;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -86,6 +104,10 @@ export function TakeoffCanvas({
   const fitted = useRef(false);
   const settle = useRef(0);
   const [dragging, setDragging] = useState(false);
+  // The region box being dragged, in backend units of its page.
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const drawing = useRef<{ id: number; page: HTMLElement } | null>(null);
+  const widthRef = useRef(0);
 
   useEffect(() => {
     let live = true,
@@ -117,9 +139,19 @@ export function TakeoffCanvas({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() =>
-      setWidth(Math.max(0, el.clientWidth - 2 * FIT_SIDE)),
-    );
+    const ro = new ResizeObserver(() => {
+      const next = Math.max(0, el.clientWidth - 2 * FIT_SIDE);
+      const prev = widthRef.current;
+      widthRef.current = next;
+      // Pages are sized from the canvas width: when a side panel opens or
+      // closes, keep the drawing the same size on screen instead of jumping.
+      if (prev > 0 && next > 0 && prev !== next) {
+        const k = prev / next;
+        view.current = { ...view.current, scale: view.current.scale * k };
+        setDrawn((d) => d * k);
+      }
+      setWidth(next);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -234,8 +266,66 @@ export function TakeoffCanvas({
     const r = box.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
+  /** Pointer position on a page, in backend units. */
+  function pagePoint(e: { clientX: number; clientY: number }, el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    const n = Number(el.dataset.page);
+    const p = pages[n - 1];
+    const bw = p.width * BACKEND_SCALE,
+      bh = p.height * BACKEND_SCALE;
+    const x = ((e.clientX - r.left) / r.width) * bw;
+    const y = ((e.clientY - r.top) / r.height) * bh;
+    return {
+      page: n,
+      x: Math.min(Math.max(x, 0), bw),
+      y: Math.min(Math.max(y, 0), bh),
+    };
+  }
+  function startRoi(e: React.PointerEvent<HTMLDivElement>) {
+    const el = (e.target as Element).closest<HTMLElement>(".to-page");
+    if (!el || !content.current?.contains(el)) return false;
+    const p = pagePoint(e, el);
+    drawing.current = { id: e.pointerId, page: el };
+    setDraft({ page: p.page, x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+    return true;
+  }
+  function cancelRoi() {
+    drawing.current = null;
+    setDraft(null);
+  }
+  function endRoi(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drawing.current;
+    drawing.current = null;
+    setDraft(null);
+    if (!d || !draft) return;
+    const p = pagePoint(e, d.page);
+    const r = d.page.getBoundingClientRect();
+    const unit = r.width / (pages[p.page - 1].width * BACKEND_SCALE);
+    const w = Math.abs(p.x - draft.x0),
+      h = Math.abs(p.y - draft.y0);
+    if (w * unit < MIN_ROI_PX || h * unit < MIN_ROI_PX) return;
+    onRoi?.({
+      pageNumber: p.page,
+      roi: {
+        x: Math.round(Math.min(p.x, draft.x0)),
+        y: Math.round(Math.min(p.y, draft.y0)),
+        width: Math.round(w),
+        height: Math.round(h),
+      },
+    });
+  }
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     const touch = e.pointerType === "touch";
+    // AI tools: drag a box on a page. A second finger cancels it and pinches.
+    if (drawRoi && onRoi && !pointers.current.size && !drawing.current) {
+      if ((touch || e.button === 0) && startRoi(e)) {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        if (touch) pointers.current.set(e.pointerId, local(e));
+        gesture.current = gestureState();
+        return;
+      }
+    } else if (drawing.current && touch) cancelRoi();
     // Fingers are always tracked so a second finger can start a pinch.
     if (!touch && e.button !== 1 && !(e.button === 0 && tool === "hand"))
       return;
@@ -247,6 +337,14 @@ export function TakeoffCanvas({
       setDragging(true);
   }
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drawing.current;
+    if (d && d.id === e.pointerId) {
+      if (e.pointerType === "touch")
+        pointers.current.set(e.pointerId, local(e));
+      const p = pagePoint(e, d.page);
+      setDraft((r) => r && { ...r, x1: p.x, y1: p.y });
+      return;
+    }
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, local(e));
     const now = gestureState(),
@@ -277,6 +375,13 @@ export function TakeoffCanvas({
     show(next);
   }
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (drawing.current?.id === e.pointerId) {
+      pointers.current.delete(e.pointerId);
+      gesture.current = gestureState();
+      if (e.type === "pointercancel") cancelRoi();
+      else endRoi(e);
+      return;
+    }
     if (!pointers.current.delete(e.pointerId)) return;
     gesture.current = gestureState();
     if (!pointers.current.size) {
@@ -284,6 +389,11 @@ export function TakeoffCanvas({
       setRest((n) => n + 1);
     }
   }
+
+  // Switching tools drops a box being dragged.
+  useEffect(() => {
+    if (!drawRoi) cancelRoi();
+  }, [drawRoi]);
 
   const center = (factor: number) => {
     const el = box.current;
@@ -336,16 +446,39 @@ export function TakeoffCanvas({
           >
             {pages.map((p, i) => {
               const size = baseSize(p);
+              const n = i + 1;
+              const bw = p.width * BACKEND_SCALE,
+                bh = p.height * BACKEND_SCALE;
+              const k = (size.w * drawn) / bw;
+              const mine = draft?.page === n ? draft : null;
               return (
                 <DrawingPage
                   key={i}
-                  number={i + 1}
+                  number={n}
                   page={p.page}
                   width={size.w * drawn}
                   height={size.h * drawn}
                   root={box}
                   rest={rest}
-                />
+                >
+                  <svg
+                    className="to-overlay"
+                    viewBox={`0 0 ${bw} ${bh}`}
+                    preserveAspectRatio="none"
+                    aria-hidden={!overlay}
+                  >
+                    {overlay?.(n, k)}
+                    {mine && (
+                      <rect
+                        className="to-roi-draft"
+                        x={Math.min(mine.x0, mine.x1)}
+                        y={Math.min(mine.y0, mine.y1)}
+                        width={Math.abs(mine.x1 - mine.x0)}
+                        height={Math.abs(mine.y1 - mine.y0)}
+                      />
+                    )}
+                  </svg>
+                </DrawingPage>
               );
             })}
           </div>
@@ -369,6 +502,7 @@ const DrawingPage = memo(function DrawingPage({
   height,
   root,
   rest,
+  children,
 }: {
   number: number;
   page: PdfPage;
@@ -376,6 +510,8 @@ const DrawingPage = memo(function DrawingPage({
   height: number;
   root: React.RefObject<HTMLDivElement | null>;
   rest: number;
+  /** The analysis layer drawn over the page. */
+  children?: ReactNode;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const whole = useRef<HTMLDivElement>(null);
@@ -488,6 +624,7 @@ const DrawingPage = memo(function DrawingPage({
     >
       <div ref={whole} className="to-page-whole" />
       <div ref={detail} className="to-page-detail" />
+      {children}
     </div>
   );
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
@@ -21,6 +21,23 @@ import {
 import { saveWork, type Trace, type Work } from "./work";
 import { TakeoffCanvas } from "./takeoff/TakeoffCanvas";
 import { TakeoffToolbar, type TakeoffTool } from "./takeoff/TakeoffToolbar";
+import { MatchOverlay } from "./takeoff/MatchOverlay";
+import {
+  useAutoCount,
+  type AnalyzeKind,
+  type Confirm,
+  type Notify,
+} from "./takeoff/useAutoCount";
+import {
+  AutoCountOptions,
+  BusyOverlay,
+  ConfirmDialog,
+  PANEL_META,
+  StatRow,
+  ToolPanel,
+  type PanelMode,
+} from "./takeoff/TakeoffPanel";
+import type { CommittedRoi } from "./takeoff/qtoStorage";
 import "./takeoff.css";
 
 type Props = {
@@ -32,6 +49,9 @@ type Props = {
   onExport: () => void;
 };
 type PdfPhase = "idle" | "loading" | "ready" | "error";
+type Prompt = Parameters<Confirm>[0] & { resolve: (ok: boolean) => void };
+const isNavigation = (t: TakeoffTool) => t === "pointer" || t === "hand";
+const narrow = () => window.innerWidth < 780;
 const filename = (path: string) => path.split(/[\\/]/).pop() || path;
 
 // The open drawing lives in the URL (?path=pdfs/…) so a refresh reopens it,
@@ -84,6 +104,63 @@ export function QuantityTakeoffWorkspace({
     [query, search] = useState("");
   // The live app starts on Select and keeps the tool when another drawing opens.
   const [tool, setTool] = useState<TakeoffTool>("pointer");
+  // Which tool's options the right panel shows, and which analysis ran last.
+  const [lastTool, setLastToolState] = useState<PanelMode>("autoCount");
+  const lastToolRef = useRef(lastTool);
+  const [lastKind, setLastKind] = useState<AnalyzeKind>("autoCount");
+  // The result card; hidden after a tool change until the next run.
+  const [resultVisible, setResultVisible] = useState(false);
+  const [resultStamp, setResultStamp] = useState(0);
+  const [notice, setNotice] = useState<{
+    kind: "success" | "error";
+    text: string;
+    at: number;
+  } | null>(null);
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  // The right panel: saved items (Select / Pan) or the tool's options.
+  const [saved, setSaved] = useState(false);
+  const setLastTool = useCallback((mode: PanelMode) => {
+    if (lastToolRef.current === mode) return;
+    lastToolRef.current = mode;
+    setLastToolState(mode);
+    setResultVisible(false);
+  }, []);
+  const notify = useCallback<Notify>(
+    (kind, text) => setNotice({ kind, text, at: Date.now() }),
+    [],
+  );
+  const confirm = useCallback<Confirm>(
+    (p) => new Promise((resolve) => setPrompt({ ...p, resolve })),
+    [],
+  );
+  const showResult = useCallback((scroll: boolean) => {
+    setResultVisible(true);
+    if (scroll) setResultStamp((n) => n + 1);
+  }, []);
+  // A new drawing starts without a result card until its saved one is restored.
+  useEffect(() => setResultVisible(false), [id, selected]);
+  const ac = useAutoCount({
+    jobId: id,
+    path: selected,
+    lastKind,
+    setLastKind,
+    notify,
+    confirm,
+    showResult,
+  });
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+  // Add Missing Count ends when another tool's panel takes over.
+  const { manualAdd, setManualAdd, setRoi } = ac;
+  useEffect(() => {
+    if (lastTool !== "autoCount" && manualAdd) {
+      setManualAdd(false);
+      setRoi(null);
+    }
+  }, [lastTool, manualAdd, setManualAdd, setRoi]);
   useEffect(() => {
     const ac = new AbortController();
     setLoading(true);
@@ -131,8 +208,79 @@ export function QuantityTakeoffWorkspace({
   const files = useMemo(() => drawingFiles(tree), [tree]);
   const file = pdfPhase === "ready" ? pdf : undefined;
   const [sidebar, setSidebar] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const busy = ac.loading;
+  const navigation = isNavigation(tool);
+
+  function openPanel(mode?: PanelMode) {
+    if (mode) setLastTool(mode);
+    setSaved(true);
+    setConfirmClear(false);
+    if (narrow()) setSidebar(false);
+  }
+  const closePanel = useCallback(() => {
+    setSaved(false);
+    setConfirmClear(false);
+  }, []);
+  // Esc closes the right panel, like the live app.
+  useEffect(() => {
+    if (!saved || prompt) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [saved, prompt, closePanel]);
+
+  function selectTool(next: TakeoffTool) {
+    // Picking the active tool again does nothing, like the live app.
+    if (next === tool) return;
+    setTool(next);
+    if (next === "autoCount") setLastTool("autoCount");
+  }
+  /** A box drawn on the drawing opens the tool's panel. */
+  const onRoi = useCallback(
+    (roi: CommittedRoi) => {
+      setRoi(roi);
+      setLastTool("autoCount");
+      setSaved(true);
+      setConfirmClear(false);
+      if (narrow()) setSidebar(false);
+    },
+    [setRoi, setLastTool],
+  );
+  function clearAnalysis() {
+    ac.clear();
+    lastToolRef.current = "autoCount";
+    setLastToolState("autoCount");
+    setResultVisible(false);
+    closePanel();
+  }
+  function toggleManualAdd() {
+    if (ac.toggleManualAdd() && !ac.manualAdd) setLastTool("autoCount");
+  }
+  const removable = (tool === "pointer" || tool === "autoCount") && !busy;
+  const { roi, result, remove } = ac;
+  const overlay = useCallback(
+    (page: number, k: number) => (
+      <MatchOverlay
+        page={page}
+        k={k}
+        roi={roi}
+        result={result}
+        removable={removable}
+        onRemove={remove}
+      />
+    ),
+    [roi, result, removable, remove],
+  );
+  const addMatch = Boolean(ac.roi && ac.result && ac.manualAdd);
+  const primaryDisabled =
+    !id ||
+    !selected ||
+    busy ||
+    (ac.manualAdd && ac.result ? !ac.roi : !ac.roi && !ac.result);
+  const clearDisabled = busy || !(ac.roi || ac.result);
   function selectFile(path: string) {
     // Clicking the open drawing again closes it, like the live app.
     choose(path === selected ? "" : path);
@@ -189,28 +337,60 @@ export function QuantityTakeoffWorkspace({
         <button
           className="to-saved-trigger"
           aria-expanded={saved}
-          onClick={() => {
-            setSaved(!saved);
-            setConfirmClear(false);
-            if (!saved && window.innerWidth < 780) setSidebar(false);
-          }}
+          onClick={() => (saved ? closePanel() : openPanel())}
         >
           <SlidersHorizontal size={14} />
-          Saved items <b>{work.quantities.length}</b>
+          {navigation ? (
+            <>
+              Saved items <b>{work.quantities.length}</b>
+            </>
+          ) : (
+            PANEL_META[lastTool].chip
+          )}
         </button>
       </header>
       <div className="to-layout" data-layers={sidebar} data-saved={saved}>
         {saved && (
+          // Phones: tapping outside the panel closes it, like the live app.
+          <button
+            type="button"
+            className="to-backdrop"
+            aria-label="Close quantity take-off options"
+            onClick={closePanel}
+          />
+        )}
+        {saved && !navigation && (
+          <ToolPanel
+            mode={lastTool}
+            onClose={closePanel}
+            primaryLabel={addMatch ? "Add match" : "Analyze"}
+            onPrimary={() => void ac.analyze()}
+            primaryDisabled={primaryDisabled}
+            primaryLoading={busy}
+            onClear={clearAnalysis}
+            clearDisabled={clearDisabled}
+            resultStamp={resultStamp}
+            result={
+              resultVisible && lastKind === "autoCount" ? (
+                <div className="to-stats">
+                  <StatRow label="Count" value={ac.count} />
+                </div>
+              ) : undefined
+            }
+          >
+            <AutoCountOptions
+              rotationInvariant={ac.rotationInvariant}
+              onRotationInvariant={ac.setRotationInvariant}
+              confidence={ac.confidence}
+              onConfidence={ac.setConfidence}
+            />
+          </ToolPanel>
+        )}
+        {saved && navigation && (
           <aside className="to-saved" aria-label="Saved items">
             <header>
               <strong>Saved items</strong>
-              <button
-                aria-label="Close saved items"
-                onClick={() => {
-                  setSaved(false);
-                  setConfirmClear(false);
-                }}
-              >
+              <button aria-label="Close saved items" onClick={closePanel}>
                 <X size={14} />
               </button>
             </header>
@@ -344,8 +524,41 @@ export function QuantityTakeoffWorkspace({
           </div>
           {file ? (
             <>
-              <TakeoffCanvas key={selected} file={file} tool={tool} />
-              <TakeoffToolbar tool={tool} onTool={setTool} />
+              <TakeoffCanvas
+                key={selected}
+                file={file}
+                tool={tool}
+                drawRoi={tool === "autoCount" && !busy}
+                onRoi={onRoi}
+                overlay={overlay}
+              />
+              <TakeoffToolbar
+                tool={tool}
+                onTool={selectTool}
+                extra={
+                  tool === "autoCount" ? (
+                    <button
+                      type="button"
+                      className="to-tool-action"
+                      aria-pressed={ac.manualAdd}
+                      aria-label={
+                        ac.manualAdd
+                          ? "Cancel add missing count selection"
+                          : "Add missing count manually"
+                      }
+                      title={
+                        ac.manualAdd
+                          ? "Cancel and stop drawing a box for a missing count."
+                          : "Draw a box around a symbol the detector missed, then use Add match in the panel."
+                      }
+                      disabled={lastKind !== "autoCount" || !ac.result}
+                      onClick={toggleManualAdd}
+                    >
+                      {ac.manualAdd ? "Cancel" : "Add Missing Count"}
+                    </button>
+                  ) : undefined
+                }
+              />
             </>
           ) : (
             <div className="to-empty">
@@ -387,6 +600,28 @@ export function QuantityTakeoffWorkspace({
         <p className="to-status" role="status">
           {message}
         </p>
+      )}
+      {notice && (
+        <p
+          key={notice.at}
+          className="to-notice"
+          data-kind={notice.kind}
+          role={notice.kind === "error" ? "alert" : "status"}
+        >
+          {notice.text}
+        </p>
+      )}
+      {busy && <BusyOverlay text="Analyzing…" />}
+      {prompt && (
+        <ConfirmDialog
+          title={prompt.title}
+          text={prompt.text}
+          confirmText={prompt.confirmText}
+          onDone={(ok) => {
+            prompt.resolve(ok);
+            setPrompt(null);
+          }}
+        />
       )}
     </section>
   );

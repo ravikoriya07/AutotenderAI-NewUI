@@ -10,6 +10,7 @@ import {
   Type,
   type LucideIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 
 /** The live app's canvas tools (`CadAnalyzerTool`). */
 export type TakeoffTool =
@@ -43,9 +44,12 @@ const analysisTools: ToolDef[] = [
 export function TakeoffToolbar({
   tool,
   onTool,
+  extra,
 }: {
   tool: TakeoffTool;
   onTool: (tool: TakeoffTool) => void;
+  /** The active tool's own action (e.g. Add Missing Count), after a divider. */
+  extra?: ReactNode;
 }) {
   const button = ({ id, label, icon: Icon }: ToolDef) => (
     <button
@@ -69,6 +73,12 @@ export function TakeoffToolbar({
       <div role="group" aria-label="AI analysis tools">
         {analysisTools.map(button)}
       </div>
+      {extra && (
+        <>
+          <span className="to-tools-divider" aria-hidden />
+          <div className="to-tool-extra">{extra}</div>
+        </>
+      )}
     </div>
   );
 }
