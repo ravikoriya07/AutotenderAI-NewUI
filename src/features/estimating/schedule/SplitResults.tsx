@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { ArrowLeft, ClipboardList, Package } from "lucide-react";
+import { ArrowLeft, ClipboardList, Layers, Package } from "lucide-react";
 import { downloadSowExport, type SowSplit } from "@/services/sowService";
 import { DownloadButton } from "./AllocationControls";
 import { FullScheduleView } from "./FullScheduleView";
+import { SharedItemsView } from "./SharedItemsView";
 import { TradeDocumentsView } from "./TradeDocumentsView";
 import { useAllocationEdits } from "./useAllocationEdits";
 
 const views = [
   { name: "Full Schedule", icon: ClipboardList },
   { name: "Trade Documents", icon: Package },
+  { name: "Shared Items", icon: Layers },
 ] as const;
 
 export function SplitResults({
@@ -71,6 +73,9 @@ export function SplitResults({
           >
             <Icon size={15} />
             {name}
+            {name === "Shared Items" && split.sharedItems.length > 0 && (
+              <b className="sow-tab-count">{split.sharedItems.length}</b>
+            )}
           </button>
         ))}
       </nav>
@@ -81,6 +86,14 @@ export function SplitResults({
           edits={edits}
           sheetName={sheetName}
           onSheetChange={setSheetName}
+        />
+      ) : view === "Shared Items" ? (
+        <SharedItemsView
+          jobId={jobId}
+          split={split}
+          edits={edits}
+          onSplitChange={onSplitChange}
+          onReloaded={() => setView("Full Schedule")}
         />
       ) : (
         <TradeDocumentsView

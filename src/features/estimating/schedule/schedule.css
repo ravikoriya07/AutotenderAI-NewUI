@@ -2252,3 +2252,296 @@
 .dark .sow-doc-info.warn {
   color: #ff9d97;
 }
+.sow-results nav .sow-tab-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fff1d6;
+  color: #9a5d00;
+  font-size: 10.5px;
+}
+.sow-shared-view .sow-list-heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 550;
+}
+.sow-shared-view .sow-list-heading button:disabled {
+  opacity: 0.5;
+}
+.sow-shared-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sow-shared-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sow-shared-legend span::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.sow-shared-legend .lead::before {
+  background: #fff1d6;
+  border: 1px solid #e2b155;
+}
+.sow-shared-legend .supporting::before {
+  background: var(--tint);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.sow-shared-card {
+  margin-top: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.sow-shared-card > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sow-shared-card > header > div {
+  flex: 1;
+  min-width: 0;
+}
+.sow-shared-card > header strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sow-shared-card > header small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.sow-shared-ref {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.sow-shared-card > header button,
+.sow-shared-actions button,
+.sow-shared-empty button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sow-shared-card button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.sow-shared-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.sow-shared-chips span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.sow-shared-chips .count {
+  background: var(--soft);
+  font-weight: 600;
+}
+.sow-shared-chips .star {
+  color: #d98a12;
+  fill: #d98a12;
+}
+.sow-shared-trade {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 4%, var(--paper));
+}
+.sow-shared-trade.lead {
+  background: color-mix(in srgb, #d98a12 7%, var(--paper));
+}
+.sow-shared-trade:last-child {
+  border-bottom: 0;
+}
+.sow-shared-trade-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.sow-shared-role {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.sow-shared-trade.lead .sow-shared-role {
+  background: #fff1d6;
+  color: #9a5d00;
+}
+.sow-shared-trade-head code {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sow-shared-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.sow-shared-actions .sow-shared-delete {
+  padding: 5px 7px;
+  color: #c2413b;
+}
+.sow-shared-scope {
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.sow-shared-note {
+  color: var(--accent);
+  font-size: 11.5px;
+  font-style: italic;
+}
+.sow-shared-trade.lead .sow-shared-note {
+  color: #9a5d00;
+}
+.sow-shared-trade input {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  font-size: 12px;
+}
+.sow-shared-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.sow-form-dialog {
+  width: min(460px, 94vw);
+}
+.sow-form-dialog header {
+  align-items: flex-start;
+}
+.sow-form-dialog header p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.sow-form-dialog header button:disabled {
+  opacity: 0.4;
+}
+.sow-form-body {
+  display: grid;
+  gap: 12px;
+  padding: 4px 18px 8px;
+}
+.sow-form-body label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sow-form-body :is(select, input) {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+}
+.sow-form-body :is(select, input):disabled {
+  background: var(--soft);
+  color: var(--muted);
+}
+.sow-prompt-text {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.sow-form-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sow-form-error {
+  color: #c2413b;
+  font-size: 12px;
+}
+.dark .sow-form-error {
+  color: #ff9d97;
+}
+.sow-form-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px 16px;
+}
+.sow-form-dialog footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sow-form-dialog footer button:disabled {
+  opacity: 0.5;
+}
+.sow-module .sow-danger,
+.sow-form-dialog footer .sow-danger {
+  background: #c2413b;
+  border-color: #c2413b;
+  color: #fff;
+}

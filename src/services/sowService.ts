@@ -621,6 +621,8 @@ export type SowAllocationsResult = {
   split: SowSplit | null;
   /** False when the server ignored shared_changes (older backends). */
   sharedSaved: boolean;
+  /** item_keys the server could not find. */
+  notFound: string[];
 };
 
 /** Saves Full Schedule trade, overarching and Shared changes. PATCH /sow/allocations/:job_id */
@@ -662,6 +664,10 @@ export async function patchSowAllocations(
     split: toSowSplit(data),
     sharedSaved:
       !body.shared_changes || Array.isArray(record(data).shared_changed),
+    notFound: (Array.isArray(record(data).not_found)
+      ? (record(data).not_found as unknown[])
+      : []
+    ).map(cell),
   };
 }
 
@@ -754,4 +760,49 @@ export async function downloadSowExport(
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+/** A failed request, with the HTTP status when there was one. */
+export class SowRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
+export type SowSharedTradeUpdate = {
+  trade_id: string;
+  lead?: boolean;
+  scope?: string;
+  note?: string;
+};
+
+/**
+ * Saves the trades that stay on a shared item. PATCH /sow/shared-items/:job_id/:item_id
+ * Returns the saved item, or null when it is no longer shared.
+ * A 409 means someone else changed it first.
+ */
+export async function patchSowSharedItem(
+  jobId: string,
+  itemId: string,
+  request: { trades: SowSharedTradeUpdate[]; expected_version?: number },
+): Promise<SowSharedItem | null> {
+  const id = itemId.trim();
+  if (!id) throw new Error("Invalid shared item.");
+  let data: unknown;
+  try {
+    ({ data } = await apiClient.patch<unknown>(
+      jobPath("/sow/shared-items", jobId) + "/" + encodeURIComponent(id),
+      request,
+      { skipGlobalLoader: true } as SowRequestConfig,
+    ));
+  } catch (err) {
+    throw new SowRequestError(
+      sowErrorMessage(err, "Could not update this shared item"),
+      axios.isAxiosError(err) ? err.response?.status : undefined,
+    );
+  }
+  return toSharedItem(record(data).shared_item);
 }
