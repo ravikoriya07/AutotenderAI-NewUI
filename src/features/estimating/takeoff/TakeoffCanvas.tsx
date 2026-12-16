@@ -56,6 +56,8 @@ const MIN_ROI_PX = 4;
 // A drag thinner than this and at least this long is a line (Wall Finder).
 const LINE_MAX_THICKNESS = 10;
 const LINE_MIN_LENGTH = 12;
+/** A finger that moves less than this (px) is a tap. */
+const TAP_SLOP = 8;
 
 /** Draws a page's analysis layer: SVG in backend units; `k` = screen px per unit. */
 export type PageOverlay = (pageNumber: number, k: number) => ReactNode;
@@ -83,6 +85,7 @@ export function TakeoffCanvas({
   onRoi,
   overlay,
   onLine,
+  onPoint,
 }: {
   file: File;
   tool: TakeoffTool;
@@ -99,6 +102,11 @@ export function TakeoffCanvas({
     start: { x: number; y: number },
     end: { x: number; y: number },
   ) => void;
+  /**
+   * When set, a click on a page gives that point (Floor Area's seed), like the
+   * live app: at once with a mouse, on a tap (no drag, no pinch) with a finger.
+   */
+  onPoint?: (pageNumber: number, point: { x: number; y: number }) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -333,8 +341,32 @@ export function TakeoffCanvas({
       },
     });
   }
+  // A finger that may become a tap on a page (Floor Area).
+  const tap = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    page: HTMLElement;
+  } | null>(null);
+  function pointPage(e: React.PointerEvent<HTMLDivElement>) {
+    const el = (e.target as Element).closest<HTMLElement>(".to-page");
+    return el && content.current?.contains(el) ? el : null;
+  }
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     const touch = e.pointerType === "touch";
+    if (onPoint) {
+      const el = pointPage(e);
+      if (el && !touch && e.button === 0) {
+        e.preventDefault();
+        const p = pagePoint(e, el);
+        onPoint(p.page, { x: Math.round(p.x), y: Math.round(p.y) });
+        return;
+      }
+      tap.current =
+        el && touch && !pointers.current.size
+          ? { id: e.pointerId, x: e.clientX, y: e.clientY, page: el }
+          : null;
+    }
     // AI tools: drag a box on a page. A second finger cancels it and pinches.
     if (drawRoi && onRoi && !pointers.current.size && !drawing.current) {
       if ((touch || e.button === 0) && startRoi(e)) {
@@ -394,6 +426,18 @@ export function TakeoffCanvas({
     show(next);
   }
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const t = tap.current;
+    if (t?.id === e.pointerId) {
+      tap.current = null;
+      if (
+        onPoint &&
+        e.type === "pointerup" &&
+        Math.hypot(e.clientX - t.x, e.clientY - t.y) < TAP_SLOP
+      ) {
+        const p = pagePoint({ clientX: t.x, clientY: t.y }, t.page);
+        onPoint(p.page, { x: Math.round(p.x), y: Math.round(p.y) });
+      }
+    }
     if (drawing.current?.id === e.pointerId) {
       pointers.current.delete(e.pointerId);
       gesture.current = gestureState();

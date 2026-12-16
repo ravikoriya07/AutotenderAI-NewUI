@@ -44,6 +44,8 @@ import { useWallFinder } from "./takeoff/useWallFinder";
 import { WallOverlay } from "./takeoff/WallOverlay";
 import { useRoomFinder } from "./takeoff/useRoomFinder";
 import { RoomOverlay } from "./takeoff/RoomOverlay";
+import { useFloorArea } from "./takeoff/useFloorArea";
+import { FloorOverlay } from "./takeoff/FloorOverlay";
 import "./takeoff.css";
 
 type Props = {
@@ -186,6 +188,13 @@ export function QuantityTakeoffWorkspace({
     confirm,
     showResult,
   });
+  const floor = useFloorArea({
+    jobId: id,
+    path: selected,
+    setLastKind,
+    notify,
+    showResult,
+  });
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(null), 4000);
@@ -255,7 +264,8 @@ export function QuantityTakeoffWorkspace({
     ac.searching ||
     doors.loading ||
     walls.loading ||
-    rooms.loading;
+    rooms.loading ||
+    floor.loading;
   const navigation = isNavigation(tool);
 
   function openPanel(mode?: PanelMode) {
@@ -292,6 +302,7 @@ export function QuantityTakeoffWorkspace({
     else if (next === "doorFinder") setLastTool("doorFinder");
     else if (next === "wallFinder") setLastTool("wallFinder");
     else if (next === "roomFinder") setLastTool("roomFinder");
+    else if (next === "floorArea") setLastTool("floorArea");
   }
   /** A box drawn on the drawing goes to the tool that drew it and opens its panel. */
   const setDoorRoi = doors.setRoi;
@@ -330,11 +341,24 @@ export function QuantityTakeoffWorkspace({
       setSearchManual,
     ],
   );
+  /** Floor Area: a click on a page sets the seed and opens its panel. */
+  const setFloorSeed = floor.setSeed;
+  const onPoint = useCallback(
+    (pageNumber: number, point: { x: number; y: number }) => {
+      setFloorSeed({ pageNumber, ...point });
+      setLastTool("floorArea");
+      setSaved(true);
+      setConfirmClear(false);
+      if (narrow()) setSidebar(false);
+    },
+    [setFloorSeed, setLastTool],
+  );
   function clearAnalysis() {
     ac.clear();
     doors.clear();
     walls.clear();
     rooms.clear();
+    floor.clear();
     lastToolRef.current = "autoCount";
     setLastToolState("autoCount");
     setResultVisible(false);
@@ -355,6 +379,7 @@ export function QuantityTakeoffWorkspace({
   const { roi: wallRoi, result: wallResult, remove: removeWall } = walls;
   const roomRemovable = (tool === "pointer" || tool === "roomFinder") && !busy;
   const { roi: roomRoi, result: roomResult, remove: removeRoom } = rooms;
+  const { extractions: floorExtractions, seed: floorSeed } = floor;
   const overlay = useCallback(
     (page: number, k: number) => (
       <>
@@ -383,6 +408,12 @@ export function QuantityTakeoffWorkspace({
           removable={wallRemovable}
           onRemove={removeWall}
         />
+        <FloorOverlay
+          page={page}
+          k={k}
+          extractions={floorExtractions}
+          seed={floorSeed}
+        />
         <RoomOverlay
           page={page}
           k={k}
@@ -410,12 +441,15 @@ export function QuantityTakeoffWorkspace({
       roomResult,
       roomRemovable,
       removeRoom,
+      floorExtractions,
+      floorSeed,
     ],
   );
   const searchMode = lastTool === "searchText";
   const doorMode = lastTool === "doorFinder";
   const wallMode = lastTool === "wallFinder";
   const roomMode = lastTool === "roomFinder";
+  const floorMode = lastTool === "floorArea";
   const boxAndResult = Boolean(ac.roi && ac.result);
   const primaryLabel = doorMode
     ? doors.roi && doors.result
@@ -429,13 +463,15 @@ export function QuantityTakeoffWorkspace({
         ? rooms.roi && rooms.result
           ? "Add room"
           : "Find Rooms"
-        : searchMode
-          ? boxAndResult
-            ? "Add highlight"
-            : "Search"
-          : boxAndResult && ac.manualAdd
-            ? "Add match"
-            : "Analyze";
+        : floorMode
+          ? "Calculate Area"
+          : searchMode
+            ? boxAndResult
+              ? "Add highlight"
+              : "Search"
+            : boxAndResult && ac.manualAdd
+              ? "Add match"
+              : "Analyze";
   const primaryDisabled =
     !id ||
     !selected ||
@@ -446,16 +482,19 @@ export function QuantityTakeoffWorkspace({
         ? !walls.roi && !walls.result
         : roomMode
           ? !rooms.roi && !rooms.result
-          : searchMode
-            ? !boxAndResult && !ac.searchTerm.trim()
-            : ac.manualAdd && ac.result
-              ? !ac.roi
-              : // A search result has no region to detect again with.
-                !ac.roi && !(ac.result && lastKind === "autoCount"));
+          : floorMode
+            ? !floor.seed
+            : searchMode
+              ? !boxAndResult && !ac.searchTerm.trim()
+              : ac.manualAdd && ac.result
+                ? !ac.roi
+                : // A search result has no region to detect again with.
+                  !ac.roi && !(ac.result && lastKind === "autoCount"));
   function runPrimary() {
     if (doorMode) void doors.analyze();
     else if (wallMode) void walls.analyze();
     else if (roomMode) void rooms.analyze();
+    else if (floorMode) void floor.extract();
     else void ac.analyze(searchMode ? "searchText" : "autoCount");
   }
   const clearDisabled =
@@ -469,7 +508,9 @@ export function QuantityTakeoffWorkspace({
       walls.roi ||
       walls.result ||
       rooms.roi ||
-      rooms.result
+      rooms.result ||
+      floor.seed ||
+      floor.extractions.length
     );
   // The result card shows the count of whichever analysis ran last.
   const resultCount =
@@ -581,6 +622,10 @@ export function QuantityTakeoffWorkspace({
                   <StatRow label="Rooms found" value={rooms.roomsFound} />
                   <StatRow label="Total area" value={rooms.totalAreaText} />
                 </div>
+              ) : lastKind === "floorArea" ? (
+                <div className="to-stats">
+                  <StatRow label="Floor area" value={floor.areaText} />
+                </div>
               ) : resultCount != null ? (
                 <div className="to-stats">
                   <StatRow label="Count" value={resultCount} />
@@ -588,7 +633,7 @@ export function QuantityTakeoffWorkspace({
               ) : undefined
             }
           >
-            {searchMode ? (
+            {floorMode ? null : searchMode ? (
               <SearchTextOptions
                 searchTerm={ac.searchTerm}
                 onSearchTerm={ac.setSearchTerm}
@@ -763,6 +808,7 @@ export function QuantityTakeoffWorkspace({
                 }
                 onRoi={onRoi}
                 overlay={overlay}
+                onPoint={tool === "floorArea" && !busy ? onPoint : undefined}
                 onLine={
                   tool === "wallFinder" && walls.result
                     ? walls.drawLine

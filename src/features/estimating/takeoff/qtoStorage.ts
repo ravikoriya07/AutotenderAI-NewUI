@@ -15,6 +15,16 @@ export type WallResult = CommittedRoi & { response: WallFinderResponse };
 /** The last Room Finder result: the run's region and the backend's answer. */
 export type RoomResult = CommittedRoi & { response: RoomFinderResponse };
 
+/** One Floor Area run: the clicked seed and the traced outline, in page units. */
+export type FloorExtraction = {
+  id: string;
+  pageNumber: number;
+  seedBackend: { x: number; y: number };
+  /** The outline as the API sent it (null when it sent none). */
+  polygonRaw?: { x: number; y: number }[];
+  areaM2: number;
+};
+
 type StoredMatchResult = MatchResult & { v: 1; source?: "searchText" };
 
 // Same session keys as the live app, one per project and drawing.
@@ -24,6 +34,7 @@ const AUTO_COUNT = "qto-autocount";
 const DOOR_FINDER = "qto-doorfinder";
 const WALL_FINDER = "qto-wallfinder";
 const ROOM_FINDER = "qto-roomfinder";
+const FLOOR_AREA = "qto-floor-extract";
 
 function save(prefix: string, jobId: string, path: string, data: object) {
   try {
@@ -169,9 +180,40 @@ export function clearQtoRoomFinder(jobId: string, path: string): void {
   remove(ROOM_FINDER, jobId, path);
 }
 
+export function saveQtoFloorExtractor(
+  jobId: string,
+  path: string,
+  extractions: FloorExtraction[],
+): void {
+  save(FLOOR_AREA, jobId, path, { extractions });
+}
+
+export function loadQtoFloorExtractor(
+  jobId: string,
+  path: string,
+): FloorExtraction[] {
+  const p = load(FLOOR_AREA, jobId, path) as {
+    v?: number;
+    extractions?: unknown;
+  } | null;
+  if (!p || p.v !== 1 || !Array.isArray(p.extractions)) return [];
+  return (p.extractions as Partial<FloorExtraction>[]).filter(
+    (e): e is FloorExtraction =>
+      !!e &&
+      typeof e.pageNumber === "number" &&
+      !!e.seedBackend &&
+      Number.isFinite(e.seedBackend.x) &&
+      Number.isFinite(e.seedBackend.y),
+  );
+}
+
+export function clearQtoFloorExtractor(jobId: string, path: string): void {
+  remove(FLOOR_AREA, jobId, path);
+}
+
 /**
  * Which analysis a reopened drawing counts as the last one, in the live app's
- * order: Search Text, Auto Count, Doors, (Facade), Walls, Rooms. Null when nothing is stored.
+ * order: Search Text, Auto Count, Doors, (Facade), Walls, Rooms, Floor Area. Null when nothing is stored.
  */
 export function restoredKind(jobId: string, path: string): AnalyzeKind | null {
   const ac = loadQtoAutoCount(jobId, path);
@@ -179,5 +221,6 @@ export function restoredKind(jobId: string, path: string): AnalyzeKind | null {
   if (loadQtoDoorFinder(jobId, path)) return "doorFinder";
   if (loadQtoWallFinder(jobId, path)) return "wallFinder";
   if (loadQtoRoomFinder(jobId, path)) return "roomFinder";
+  if (loadQtoFloorExtractor(jobId, path).length) return "floorArea";
   return null;
 }
