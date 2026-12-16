@@ -1,4 +1,5 @@
 import type { AutoCountMatch, AutoCountRoi } from "@/services/autoCountService";
+import type { FacadeResponse } from "@/services/facadeAnalyzerService";
 import type { RoomFinderResponse } from "@/services/roomFinderService";
 import type { WallFinderResponse } from "@/services/wallFinderService";
 import type { AnalyzeKind } from "./useAutoCount";
@@ -11,6 +12,9 @@ export type MatchResult = CommittedRoi & { matches: AutoCountMatch[] };
 
 /** The last Wall Finder result: the run's region and the backend's answer. */
 export type WallResult = CommittedRoi & { response: WallFinderResponse };
+
+/** The last Facade result: the run's region and the backend's answer. */
+export type FacadeResult = CommittedRoi & { response: FacadeResponse };
 
 /** The last Room Finder result: the run's region and the backend's answer. */
 export type RoomResult = CommittedRoi & { response: RoomFinderResponse };
@@ -34,6 +38,7 @@ const AUTO_COUNT = "qto-autocount";
 const DOOR_FINDER = "qto-doorfinder";
 const WALL_FINDER = "qto-wallfinder";
 const ROOM_FINDER = "qto-roomfinder";
+const FACADE = "qto-facade";
 const FLOOR_AREA = "qto-floor-extract";
 
 function save(prefix: string, jobId: string, path: string, data: object) {
@@ -130,7 +135,7 @@ export function saveQtoWallFinder(
   save(WALL_FINDER, jobId, path, data);
 }
 
-/** A stored { pageNumber, roi, response } result (Walls, Rooms). */
+/** A stored { pageNumber, roi, response } result (Facade, Walls, Rooms). */
 function loadResponse<T extends object>(
   prefix: string,
   jobId: string,
@@ -159,6 +164,25 @@ export function loadQtoWallFinder(
 
 export function clearQtoWallFinder(jobId: string, path: string): void {
   remove(WALL_FINDER, jobId, path);
+}
+
+export function saveQtoFacade(
+  jobId: string,
+  path: string,
+  data: FacadeResult,
+): void {
+  save(FACADE, jobId, path, data);
+}
+
+export function loadQtoFacade(
+  jobId: string,
+  path: string,
+): FacadeResult | null {
+  return loadResponse<FacadeResponse>(FACADE, jobId, path);
+}
+
+export function clearQtoFacade(jobId: string, path: string): void {
+  remove(FACADE, jobId, path);
 }
 
 export function saveQtoRoomFinder(
@@ -213,12 +237,13 @@ export function clearQtoFloorExtractor(jobId: string, path: string): void {
 
 /**
  * Which analysis a reopened drawing counts as the last one, in the live app's
- * order: Search Text, Auto Count, Doors, (Facade), Walls, Rooms, Floor Area. Null when nothing is stored.
+ * order: Search Text, Auto Count, Doors, Facade, Walls, Rooms, Floor Area. Null when nothing is stored.
  */
 export function restoredKind(jobId: string, path: string): AnalyzeKind | null {
   const ac = loadQtoAutoCount(jobId, path);
   if (ac) return ac.source === "searchText" ? "searchText" : "autoCount";
   if (loadQtoDoorFinder(jobId, path)) return "doorFinder";
+  if (loadQtoFacade(jobId, path)) return "facade";
   if (loadQtoWallFinder(jobId, path)) return "wallFinder";
   if (loadQtoRoomFinder(jobId, path)) return "roomFinder";
   if (loadQtoFloorExtractor(jobId, path).length) return "floorArea";

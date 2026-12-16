@@ -73,7 +73,7 @@ export function RoomOverlay({
           arm = CHIP * 0.22 * px;
         const hasId = room.id != null && room.id !== "";
         return (
-          <g key={hasId ? String(room.id) : "r" + i}>
+          <g key={`${i}:${room.id ?? ""}`}>
             <polygon
               className="to-room"
               points={room.points.map((p) => `${p.x},${p.y}`).join(" ")}

@@ -72,7 +72,7 @@ export function WallOverlay({
           arm = CHIP * 0.22 * px;
         const hasId = s.id != null && s.id !== "";
         return (
-          <g key={hasId ? String(s.id) : "w" + i}>
+          <g key={`${i}:${s.id ?? ""}`}>
             <line className="to-wall" x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} />
             <circle className="to-wall-end" cx={s.x1} cy={s.y1} r={DOT * px} />
             <circle className="to-wall-end" cx={s.x2} cy={s.y2} r={DOT * px} />

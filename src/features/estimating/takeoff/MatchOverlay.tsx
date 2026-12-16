@@ -72,7 +72,7 @@ export function MatchOverlay({
           cy = y + (pad + side / 2) * px,
           arm = side * 0.22 * px;
         return (
-          <g key={hasId ? String(m.id) : "m" + i}>
+          <g key={`${i}:${m.id ?? ""}`}>
             <rect className="to-match" x={x} y={y} width={w} height={h} />
             {hasId && (
               <g

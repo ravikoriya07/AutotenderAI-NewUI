@@ -45,6 +45,8 @@ import { WallOverlay } from "./takeoff/WallOverlay";
 import { useRoomFinder } from "./takeoff/useRoomFinder";
 import { RoomOverlay } from "./takeoff/RoomOverlay";
 import { useFloorArea } from "./takeoff/useFloorArea";
+import { useFacade } from "./takeoff/useFacade";
+import { FacadeOverlay } from "./takeoff/FacadeOverlay";
 import { FloorOverlay } from "./takeoff/FloorOverlay";
 import "./takeoff.css";
 
@@ -188,6 +190,15 @@ export function QuantityTakeoffWorkspace({
     confirm,
     showResult,
   });
+  const facade = useFacade({
+    jobId: id,
+    path: selected,
+    confidence: ac.confidence,
+    setLastKind,
+    notify,
+    confirm,
+    showResult,
+  });
   const floor = useFloorArea({
     jobId: id,
     path: selected,
@@ -265,7 +276,8 @@ export function QuantityTakeoffWorkspace({
     doors.loading ||
     walls.loading ||
     rooms.loading ||
-    floor.loading;
+    floor.loading ||
+    facade.loading;
   const navigation = isNavigation(tool);
 
   function openPanel(mode?: PanelMode) {
@@ -303,11 +315,13 @@ export function QuantityTakeoffWorkspace({
     else if (next === "wallFinder") setLastTool("wallFinder");
     else if (next === "roomFinder") setLastTool("roomFinder");
     else if (next === "floorArea") setLastTool("floorArea");
+    else if (next === "facade") setLastTool("facade");
   }
   /** A box drawn on the drawing goes to the tool that drew it and opens its panel. */
   const setDoorRoi = doors.setRoi;
   const setWallRoi = walls.setRoi;
   const setRoomRoi = rooms.setRoi;
+  const setFacadeRoi = facade.setRoi;
   const onRoi = useCallback(
     (roi: CommittedRoi) => {
       if (tool === "doorFinder") {
@@ -316,6 +330,9 @@ export function QuantityTakeoffWorkspace({
       } else if (tool === "wallFinder") {
         setWallRoi(roi);
         setLastTool("wallFinder");
+      } else if (tool === "facade") {
+        setFacadeRoi(roi);
+        setLastTool("facade");
       } else if (tool === "roomFinder") {
         setRoomRoi(roi);
         setLastTool("roomFinder");
@@ -337,6 +354,7 @@ export function QuantityTakeoffWorkspace({
       setDoorRoi,
       setWallRoi,
       setRoomRoi,
+      setFacadeRoi,
       setLastTool,
       setSearchManual,
     ],
@@ -359,6 +377,7 @@ export function QuantityTakeoffWorkspace({
     walls.clear();
     rooms.clear();
     floor.clear();
+    facade.clear();
     lastToolRef.current = "autoCount";
     setLastToolState("autoCount");
     setResultVisible(false);
@@ -379,6 +398,8 @@ export function QuantityTakeoffWorkspace({
   const { roi: wallRoi, result: wallResult, remove: removeWall } = walls;
   const roomRemovable = (tool === "pointer" || tool === "roomFinder") && !busy;
   const { roi: roomRoi, result: roomResult, remove: removeRoom } = rooms;
+  const facadeRemovable = (tool === "pointer" || tool === "facade") && !busy;
+  const { roi: facadeRoi, result: facadeResult, remove: removeWindow } = facade;
   const { extractions: floorExtractions, seed: floorSeed } = floor;
   const overlay = useCallback(
     (page: number, k: number) => (
@@ -399,6 +420,14 @@ export function QuantityTakeoffWorkspace({
           result={doorResult}
           removable={doorRemovable}
           onRemove={removeDoor}
+        />
+        <FacadeOverlay
+          page={page}
+          k={k}
+          roi={facadeRoi}
+          result={facadeResult}
+          removable={facadeRemovable}
+          onRemove={removeWindow}
         />
         <WallOverlay
           page={page}
@@ -443,60 +472,65 @@ export function QuantityTakeoffWorkspace({
       removeRoom,
       floorExtractions,
       floorSeed,
+      facadeRoi,
+      facadeResult,
+      facadeRemovable,
+      removeWindow,
     ],
   );
   const searchMode = lastTool === "searchText";
   const doorMode = lastTool === "doorFinder";
   const wallMode = lastTool === "wallFinder";
   const roomMode = lastTool === "roomFinder";
+  const facadeMode = lastTool === "facade";
   const floorMode = lastTool === "floorArea";
   const boxAndResult = Boolean(ac.roi && ac.result);
-  const primaryLabel = doorMode
-    ? doors.roi && doors.result
-      ? "Add door"
-      : "Find Doors"
-    : wallMode
-      ? walls.roi && walls.result
-        ? "Add wall"
-        : "Find Walls"
-      : roomMode
-        ? rooms.roi && rooms.result
-          ? "Add room"
-          : "Find Rooms"
-        : floorMode
-          ? "Calculate Area"
-          : searchMode
-            ? boxAndResult
-              ? "Add highlight"
-              : "Search"
-            : boxAndResult && ac.manualAdd
-              ? "Add match"
-              : "Analyze";
-  const primaryDisabled =
-    !id ||
-    !selected ||
-    busy ||
-    (doorMode
-      ? !doors.roi && !doors.result
-      : wallMode
-        ? !walls.roi && !walls.result
-        : roomMode
-          ? !rooms.roi && !rooms.result
-          : floorMode
-            ? !floor.seed
-            : searchMode
-              ? !boxAndResult && !ac.searchTerm.trim()
-              : ac.manualAdd && ac.result
-                ? !ac.roi
-                : // A search result has no region to detect again with.
-                  !ac.roi && !(ac.result && lastKind === "autoCount"));
-  function runPrimary() {
-    if (doorMode) void doors.analyze();
-    else if (wallMode) void walls.analyze();
-    else if (roomMode) void rooms.analyze();
-    else if (floorMode) void floor.extract();
-    else void ac.analyze(searchMode ? "searchText" : "autoCount");
-  }
+  // The panel's main button for each tool: label, when it is off, what it runs
+  // (live app labels and rules). A box after a run means "add one".
+  const primary = ((): { label: string; off: boolean; run: () => void } => {
+    const region = (
+      hook: { roi: unknown; result: unknown; analyze: () => Promise<void> },
+      add: string,
+      find: string,
+    ) => ({
+      label: hook.roi && hook.result ? add : find,
+      off: !hook.roi && !hook.result,
+      run: () => void hook.analyze(),
+    });
+    switch (lastTool) {
+      case "doorFinder":
+        return region(doors, "Add door", "Find Doors");
+      case "facade":
+        return region(facade, "Add window", "Analyze Facade");
+      case "wallFinder":
+        return region(walls, "Add wall", "Find Walls");
+      case "roomFinder":
+        return region(rooms, "Add room", "Find Rooms");
+      case "floorArea":
+        return {
+          label: "Calculate Area",
+          off: !floor.seed,
+          run: () => void floor.extract(),
+        };
+      case "searchText":
+        return {
+          label: boxAndResult ? "Add highlight" : "Search",
+          off: !boxAndResult && !ac.searchTerm.trim(),
+          run: () => void ac.analyze("searchText"),
+        };
+      default:
+        return {
+          label: boxAndResult && ac.manualAdd ? "Add match" : "Analyze",
+          off:
+            ac.manualAdd && ac.result
+              ? !ac.roi
+              : // A search result has no region to detect again with.
+                !ac.roi && !(ac.result && lastKind === "autoCount"),
+          run: () => void ac.analyze("autoCount"),
+        };
+    }
+  })();
+  const primaryDisabled = !id || !selected || busy || primary.off;
   const clearDisabled =
     busy ||
     !(
@@ -510,7 +544,9 @@ export function QuantityTakeoffWorkspace({
       rooms.roi ||
       rooms.result ||
       floor.seed ||
-      floor.extractions.length
+      floor.extractions.length ||
+      facade.roi ||
+      facade.result
     );
   // The result card shows the count of whichever analysis ran last.
   const resultCount =
@@ -601,8 +637,8 @@ export function QuantityTakeoffWorkspace({
           <ToolPanel
             mode={lastTool}
             onClose={closePanel}
-            primaryLabel={primaryLabel}
-            onPrimary={runPrimary}
+            primaryLabel={primary.label}
+            onPrimary={primary.run}
             primaryDisabled={primaryDisabled}
             primaryLoading={busy}
             onClear={clearAnalysis}
@@ -621,6 +657,14 @@ export function QuantityTakeoffWorkspace({
                 <div className="to-stats">
                   <StatRow label="Rooms found" value={rooms.roomsFound} />
                   <StatRow label="Total area" value={rooms.totalAreaText} />
+                </div>
+              ) : lastKind === "facade" ? (
+                <div className="to-stats">
+                  <StatRow label="Windows found" value={facade.windowsFound} />
+                  <StatRow
+                    label="Net window area"
+                    value={facade.windowAreaText}
+                  />
                 </div>
               ) : lastKind === "floorArea" ? (
                 <div className="to-stats">
@@ -646,7 +690,7 @@ export function QuantityTakeoffWorkspace({
               <DetectionOptions
                 rotationInvariant={ac.rotationInvariant}
                 onRotationInvariant={
-                  doorMode || wallMode || roomMode
+                  doorMode || wallMode || roomMode || facadeMode
                     ? undefined
                     : ac.setRotationInvariant
                 }
@@ -804,6 +848,7 @@ export function QuantityTakeoffWorkspace({
                     tool === "doorFinder" ||
                     tool === "wallFinder" ||
                     tool === "roomFinder" ||
+                    tool === "facade" ||
                     (tool === "textSearch" && ac.searchManual))
                 }
                 onRoi={onRoi}
