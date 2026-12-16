@@ -203,6 +203,7 @@ export default function ScheduleWorkspace({
     [bw, setBw] = useState(prefs.bw !== false);
   const method: Method = methods[0];
   const [revision, setRevision] = useState<File>(),
+    [revisionError, setRevisionError] = useState(""),
     [delta, setDelta] = useState<ReturnType<typeof compareRows> | null>(null);
   const [revisionRows, setRevisionRows] = useState<ScheduleRow[] | null>(null);
   const [trade, setTrade] = useState(""),
@@ -646,6 +647,7 @@ export default function ScheduleWorkspace({
           sheetIndexes: sheets.selected,
           specifications: specs,
           drawings,
+          revisedFile: revision,
         },
         controller.signal,
       );
@@ -665,7 +667,28 @@ export default function ScheduleWorkspace({
       );
     }
   }
+  /** Sets the revised schedule used by Compare Revision and sent with the split. Only .xlsx, as before. */
+  function pickRevision(file: File | undefined, error?: string) {
+    if (error !== undefined) {
+      setRevisionError(error);
+      setRevision(file);
+      return;
+    }
+    if (file && !/\.xlsx$/i.test(file.name)) {
+      const ext = (file.name.split(".").pop() || "").toUpperCase();
+      setRevisionError(
+        `Only Excel (.xlsx) files can be compared. You selected a ${ext} file.`,
+      );
+      return;
+    }
+    setRevisionError("");
+    setRevision(file);
+    setDelta(null);
+    setRevisionRows(null);
+  }
   function newSplit() {
+    setRevision(undefined);
+    setRevisionError("");
     setSource(undefined);
     setSplitOverride(null);
     setRunError("");
@@ -1017,24 +1040,33 @@ export default function ScheduleWorkspace({
             </label>
           </Step>
           <Step number={5} title="Compare Revised Schedule">
+            <p className="sow-manual">
+              Upload a revised schedule issued without tracked changes. AI will
+              compare it against the current schedule, highlight new, amended
+              and deleted items, and automatically update the trade documents.
+            </p>
             <label>
               Revised schedule
               <input
                 type="file"
-                accept=".xlsx,.csv,.tsv,.pdf,.docx"
+                accept=".pdf,.xlsx,.xls,.xlsm,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                 onChange={(e) => {
-                  setRevision(e.target.files?.[0]);
-                  setDelta(null);
-                  setRevisionRows(null);
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) pickRevision(file);
                 }}
               />
             </label>
-            <button
-              disabled={!revision || !rows.length || busy}
-              onClick={() => void run(true)}
-            >
-              Compare revision
-            </button>
+            {revision && (
+              <small className="sow-rev-chosen">
+                <FileSpreadsheet size={13} /> {revision.name}
+              </small>
+            )}
+            {revisionError && (
+              <small role="alert" className="sow-error sow-field-error">
+                {revisionError}
+              </small>
+            )}
           </Step>
           <div className="sow-run">
             <button
@@ -1080,6 +1112,9 @@ export default function ScheduleWorkspace({
               split={split}
               onNewSplit={newSplit}
               onSplitChange={setSplitOverride}
+              revisedFile={revision}
+              revisedFileError={revisionError}
+              onRevisedFile={pickRevision}
             />
           ) : (
             <>

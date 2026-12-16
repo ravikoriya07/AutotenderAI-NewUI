@@ -549,6 +549,8 @@ export type SowSplitRequest = {
   sheetIndexes: number[];
   specifications: File[];
   drawings: File[];
+  /** Revised schedule (.xlsx) to compare in the same run, as the old screen sent it. */
+  revisedFile?: File;
 };
 
 /** Runs the AI trade split. POST /sow/split/:job_id */
@@ -581,6 +583,7 @@ export async function submitSowSplit(
   for (const file of request.specifications)
     form.append("specifications", file);
   for (const file of request.drawings) form.append("drawings", file);
+  if (request.revisedFile) form.append("revised_file", request.revisedFile);
   let data: unknown;
   try {
     ({ data } = await apiClient.post<unknown>(
@@ -805,4 +808,129 @@ export async function patchSowSharedItem(
     );
   }
   return toSharedItem(record(data).shared_item);
+}
+
+export type SowRevisionKind = "new" | "amended" | "deleted" | "unchanged";
+
+export type SowRevisionChange = {
+  kind: SowRevisionKind | string;
+  ref: string;
+  tradeId: string;
+  tradeLabel: string;
+  section: string;
+  changeNotes: string;
+  changeTypeLabel: string;
+  currentDesc: string | null;
+  currentQty: string | null;
+  currentUnit: string | null;
+  revisedDesc: string | null;
+  revisedQty: string | null;
+  revisedUnit: string | null;
+};
+
+export type SowRevisionDiff = {
+  revisionRef: string;
+  revisionTitle: string;
+  revisionDate: string;
+  summary: Record<SowRevisionKind, number>;
+  changes: SowRevisionChange[];
+};
+
+function revisionKind(value: unknown): string {
+  const s = cell(value).toLowerCase();
+  if (s === "new" || s === "added") return "new";
+  if (s === "amended" || s === "modified" || s === "changed") return "amended";
+  if (s === "deleted" || s === "removed") return "deleted";
+  return s || "unchanged";
+}
+
+/** Text or null, keeping 0 and other values the old screen showed. */
+function maybe(...values: unknown[]): string | null {
+  for (const value of values) if (value != null) return String(value);
+  return null;
+}
+
+/** Reads a revision_diff object, same fields and fallbacks as the old screen. */
+export function toRevisionDiff(raw: unknown): SowRevisionDiff | null {
+  if (!raw || typeof raw !== "object") return null;
+  const diff = record(raw);
+  const summary = record(diff.summary);
+  const count = (a: string, b: string) => {
+    const n = Number(summary[a] ?? summary[b] ?? 0);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const changes = (Array.isArray(diff.changes) ? diff.changes : []).map(
+    (item): SowRevisionChange => {
+      const c = record(item);
+      const before = record(c.old_item);
+      const after = record(c.new_item);
+      return {
+        kind: revisionKind(c.status ?? c.changeType),
+        ref: cell(c.ref),
+        tradeId: cell(pick(c, "trade_id", "tradeId")),
+        tradeLabel: cell(pick(c, "trade", "trade_label", "tradeLabel")),
+        section: cell(pick(c, "category", "section")),
+        changeNotes: cell(pick(c, "change_summary", "changeNotes")),
+        changeTypeLabel: cell(pick(c, "change_type", "changeTypeLabel")),
+        currentDesc: maybe(before.desc, c.currentDesc),
+        currentQty: maybe(before.qty, c.currentQty),
+        currentUnit: cell(before.unit) || cell(c.currentUnit) || null,
+        revisedDesc: maybe(after.desc, c.revisedDesc),
+        revisedQty: maybe(after.qty, c.revisedQty),
+        revisedUnit: cell(after.unit) || cell(c.revisedUnit) || null,
+      };
+    },
+  );
+  return {
+    revisionRef: cell(pick(diff, "revision_ref", "revisionRef")),
+    revisionTitle: cell(pick(diff, "revision_title", "revisionTitle", "title")),
+    revisionDate: cell(pick(diff, "revision_date", "revisionDate")),
+    summary: {
+      new: count("new_items", "new"),
+      amended: count("amended_items", "amended"),
+      deleted: count("deleted_items", "deleted"),
+      unchanged: count("unchanged_items", "unchanged"),
+    },
+    changes,
+  };
+}
+
+const revisionErrors: Record<number, string> = {
+  403: "You do not have access to this project.",
+  404: "Run the AI Trade Split for this project first, then compare.",
+  409: "This project was split before revision compare was available. Run the split again once, then compare.",
+  422: "Upload a revised schedule file.",
+  500: "The comparison failed. Please try again.",
+};
+
+/** Compares a revised schedule with the last split. POST /sow/revision/:job_id */
+export async function submitSowRevision(
+  jobId: string,
+  revisedFile: File,
+): Promise<SowRevisionDiff> {
+  if (!/\.xlsx$/i.test(revisedFile.name))
+    throw new Error("Only Excel (.xlsx) files can be compared.");
+  const form = new FormData();
+  form.append("revised_file", revisedFile);
+  let data: unknown;
+  try {
+    ({ data } = await apiClient.post<unknown>(
+      jobPath("/sow/revision", jobId),
+      form,
+      multipart,
+    ));
+  } catch (err) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+    if (status === 400)
+      throw new Error(
+        sowErrorMessage(err, "Please upload a valid .xlsx file."),
+      );
+    throw new Error(
+      (status && revisionErrors[status]) ||
+        sowErrorMessage(err, "Revision compare failed"),
+    );
+  }
+  const diff = toRevisionDiff(record(data).revision_diff);
+  if (!diff) throw new Error("Revision compare did not return a result.");
+  return diff;
 }

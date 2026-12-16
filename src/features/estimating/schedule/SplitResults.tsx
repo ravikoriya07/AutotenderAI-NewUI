@@ -1,8 +1,21 @@
 import { useState } from "react";
-import { ArrowLeft, ClipboardList, Layers, Package } from "lucide-react";
-import { downloadSowExport, type SowSplit } from "@/services/sowService";
+import {
+  ArrowLeft,
+  ClipboardList,
+  GitCompare,
+  Layers,
+  Package,
+} from "lucide-react";
+import {
+  downloadSowExport,
+  submitSowRevision,
+  toRevisionDiff,
+  type SowRevisionDiff,
+  type SowSplit,
+} from "@/services/sowService";
 import { DownloadButton } from "./AllocationControls";
 import { FullScheduleView } from "./FullScheduleView";
+import { RevisionView, revisionChangeCount } from "./RevisionView";
 import { SharedItemsView } from "./SharedItemsView";
 import { TradeDocumentsView } from "./TradeDocumentsView";
 import { useAllocationEdits } from "./useAllocationEdits";
@@ -11,6 +24,7 @@ const views = [
   { name: "Full Schedule", icon: ClipboardList },
   { name: "Trade Documents", icon: Package },
   { name: "Shared Items", icon: Layers },
+  { name: "Revision Diff", icon: GitCompare },
 ] as const;
 
 export function SplitResults({
@@ -18,12 +32,18 @@ export function SplitResults({
   split,
   onNewSplit,
   onSplitChange,
+  revisedFile,
+  revisedFileError,
+  onRevisedFile,
 }: {
   jobId: string;
   split: SowSplit;
   onNewSplit: () => void;
   /** Called with the reloaded split after Apply changes. */
   onSplitChange: (split: SowSplit) => void;
+  revisedFile?: File;
+  revisedFileError: string;
+  onRevisedFile: (file: File | undefined, error?: string) => void;
 }) {
   const edits = useAllocationEdits(jobId, split, onSplitChange);
   // A new split opens on Full Schedule, as before.
@@ -35,6 +55,38 @@ export function SplitResults({
   const activeId = split.pricingDocuments.some((d) => d.id === picked)
     ? picked
     : (split.pricingDocuments[0]?.id ?? "");
+  // A compare result shows until the split is loaded again, which brings its own revision_diff.
+  const [compared, setCompared] = useState<{
+    split: SowSplit;
+    diff: SowRevisionDiff;
+  } | null>(null);
+  const diff =
+    compared?.split === split
+      ? compared.diff
+      : toRevisionDiff(split.revisionDiff);
+  const changes = revisionChangeCount(diff);
+
+  async function compare(): Promise<string> {
+    if (!revisedFile) return "Upload a revised schedule (.xlsx) first.";
+    onRevisedFile(revisedFile);
+    try {
+      const next = await submitSowRevision(jobId, revisedFile);
+      setCompared({ split, diff: next });
+      const found = revisionChangeCount(next);
+      edits.setNotice({
+        kind: "success",
+        text: found
+          ? `${found} change${found === 1 ? "" : "s"} found in the revised schedule.`
+          : "No changes found in the revised schedule.",
+      });
+      return "";
+    } catch (err) {
+      return err instanceof Error && err.message
+        ? err.message
+        : "Revision compare failed. Please try again.";
+    }
+  }
+
   const tradeCount = split.trades.length || split.pricingDocuments.length;
   const lineItems = split.pricingDocuments.reduce(
     (sum, doc) => sum + doc.lineCount,
@@ -76,6 +128,11 @@ export function SplitResults({
             {name === "Shared Items" && split.sharedItems.length > 0 && (
               <b className="sow-tab-count">{split.sharedItems.length}</b>
             )}
+            {name === "Revision Diff" && changes > 0 && (
+              <b className="sow-tab-count revision">
+                {changes} change{changes === 1 ? "" : "s"}
+              </b>
+            )}
           </button>
         ))}
       </nav>
@@ -86,6 +143,15 @@ export function SplitResults({
           edits={edits}
           sheetName={sheetName}
           onSheetChange={setSheetName}
+        />
+      ) : view === "Revision Diff" ? (
+        <RevisionView
+          diff={diff}
+          file={revisedFile}
+          fileError={revisedFileError}
+          onFile={onRevisedFile}
+          onCompare={compare}
+          edits={edits}
         />
       ) : view === "Shared Items" ? (
         <SharedItemsView
