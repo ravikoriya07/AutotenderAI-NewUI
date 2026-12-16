@@ -1,4 +1,4 @@
-import type { AxiosRequestConfig } from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
 import { apiClient } from "@/lib/apiClient";
 
 type SowRequestConfig = AxiosRequestConfig & { skipGlobalLoader?: boolean };
@@ -437,4 +437,165 @@ export async function fetchSavedSowSplit(
     config,
   );
   return status === 404 || data == null ? null : toSowSplit(data);
+}
+
+/** Turns a failed request into the message the backend sent, like the old screen. */
+export function sowErrorMessage(err: unknown, fallback: string): string {
+  if (!axios.isAxiosError(err))
+    return err instanceof Error ? err.message : fallback;
+  const data = err.response?.data;
+  if (typeof data === "string")
+    return data.trim() ? data.slice(0, 500) : fallback;
+  const body = record(data);
+  for (const key of ["message", "error", "detail"]) {
+    const value = body[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  if (Array.isArray(body.detail)) {
+    const parts = body.detail
+      .map((d) => (typeof d === "string" ? d : cell(record(d).msg)))
+      .filter(Boolean);
+    if (parts.length) return parts.join("; ");
+  }
+  return err.response ? `${fallback} (${err.response.status})` : fallback;
+}
+
+export const sowScheduleFile = /\.(pdf|xlsx|xls|xlsm|docx)$/i;
+export const sowScheduleAccept = ".pdf,.xlsx,.xls,.xlsm,.docx";
+
+/** The schedule to split: a file already in the project, or one uploaded now. */
+export type SowSource =
+  | { type: "existing"; filePath: string; label: string }
+  | { type: "upload"; file: File; label: string };
+
+export type SowSheetOption = { name: string; index: number; hidden: boolean };
+
+const multipart: SowRequestConfig = {
+  skipGlobalLoader: true,
+  // Without this axios turns the form into JSON; the browser sets the boundary.
+  headers: { "Content-Type": "multipart/form-data" },
+};
+
+/** The workbook's sheets, for the sheet picker. POST /sow/sheets */
+export async function fetchSowSheets(
+  jobId: string,
+  source: SowSource,
+  signal?: AbortSignal,
+): Promise<SowSheetOption[]> {
+  const form = new FormData();
+  form.append("type", source.type);
+  if (source.type === "upload") {
+    form.append("file", source.file);
+    if (jobId.trim()) form.append("job_id", jobId.trim());
+  } else {
+    if (!source.filePath) throw new Error("Selected EMS file path is missing.");
+    form.append("job_id", jobId.trim());
+    form.append("file_path", source.filePath);
+  }
+  let data: unknown;
+  try {
+    ({ data } = await apiClient.post<unknown>("/sow/sheets", form, {
+      ...multipart,
+      signal,
+    }));
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new Error(sowErrorMessage(err, "Could not load sheets"));
+  }
+  const body = record(data);
+  if (
+    typeof body.status === "string" &&
+    body.status &&
+    body.status !== "success"
+  )
+    throw new Error("Could not load sheets.");
+  return (Array.isArray(body.sheets) ? body.sheets : []).flatMap((raw, i) => {
+    if (!raw || typeof raw !== "object") return [];
+    const row = record(raw);
+    const index = Number(row.index);
+    const at =
+      row.index != null && cell(row.index) !== "" && Number.isFinite(index)
+        ? index
+        : i;
+    return [
+      {
+        name: cell(row.name) || `Sheet ${at}`,
+        index: at,
+        hidden: row.hidden === true,
+      },
+    ];
+  });
+}
+
+export type SowSplitMethod = "ai" | "nbs" | "headings";
+
+export const sowSplitMethods: { value: SowSplitMethod; label: string }[] = [
+  { value: "ai", label: "AI — NBS codes + section headings (recommended)" },
+  { value: "nbs", label: "NBS codes only" },
+  { value: "headings", label: "Section headings only" },
+];
+
+export type SowSplitRequest = {
+  source: SowSource;
+  method: SowSplitMethod;
+  inclPrelims: boolean;
+  inclBwic: boolean;
+  sheetIndexes: number[];
+  specifications: File[];
+  drawings: File[];
+};
+
+/** Runs the AI trade split. POST /sow/split/:job_id */
+export async function submitSowSplit(
+  jobId: string,
+  request: SowSplitRequest,
+  signal?: AbortSignal,
+): Promise<SowSplit> {
+  const sheets = request.sheetIndexes.filter(
+    (i) => Number.isInteger(i) && i >= 0,
+  );
+  if (!sheets.length) throw new Error("Select at least one sheet.");
+  const form = new FormData();
+  form.append("type", request.source.type);
+  form.append("method", request.method);
+  form.append("inclPrelims", String(request.inclPrelims));
+  form.append("inclBwic", String(request.inclBwic));
+  form.append("sheet_indexes", JSON.stringify(sheets));
+  if (request.source.type === "existing") {
+    if (!request.source.filePath)
+      throw new Error("Selected EMS file path is missing.");
+    form.append("file_path", request.source.filePath);
+  } else {
+    if (!sowScheduleFile.test(request.source.file.name))
+      throw new Error(
+        "Only PDF, Excel and Word files (.pdf, .xlsx, .xls, .docx) are allowed for the schedule of works.",
+      );
+    form.append("file", request.source.file);
+  }
+  for (const file of request.specifications)
+    form.append("specifications", file);
+  for (const file of request.drawings) form.append("drawings", file);
+  let data: unknown;
+  try {
+    ({ data } = await apiClient.post<unknown>(
+      jobPath("/sow/split", jobId),
+      form,
+      {
+        ...multipart,
+        signal,
+      },
+    ));
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new Error(sowErrorMessage(err, "Trade split failed"));
+  }
+  const status = record(data).status;
+  if (typeof status === "string" && status && status !== "success")
+    throw new Error("Trade split did not complete successfully.");
+  const split = toSowSplit(data);
+  if (!split)
+    throw new Error(
+      "Trade split response did not include any trade documents.",
+    );
+  return split;
 }

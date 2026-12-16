@@ -5,7 +5,7 @@ import {
   compareRows,
   revisionTable,
 } from "./RevisionPanel";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -48,6 +48,18 @@ import { SupportingDocsDialog } from "./SupportingDocsDialog";
 import { useSavedSplit } from "./useSavedSplit";
 import { SplitProgress } from "./SplitProgress";
 import { SplitResults } from "./SplitResults";
+import { useSowSheets } from "./useSowSheets";
+import { SheetPicker } from "./SheetPicker";
+import {
+  sowErrorMessage,
+  sowScheduleAccept,
+  sowScheduleFile,
+  sowSplitMethods,
+  submitSowSplit,
+  type SowSource,
+  type SowSplit,
+  type SowSplitMethod,
+} from "@/services/sowService";
 import "./schedule.css";
 const tabs = [
   "Full Schedule",
@@ -57,7 +69,6 @@ const tabs = [
   "Revision Diff",
   "Create Workbook",
 ] as const;
-const supported = /\.(xlsx|csv|tsv|pdf|docx)$/i;
 const path = (f: File) => documentPath(f);
 const display = (f: File) => path(f).split(/[\\/]/).pop() || f.name;
 function Step({
@@ -146,8 +157,35 @@ export default function ScheduleWorkspace({
   const supporting = sowProject.supporting;
   const [source, setSource] = useState<File>(),
     [emsIndex, setEmsIndex] = useState(-1),
-    [extra, setExtra] = useState<File[]>([]);
+    [fileError, setFileError] = useState(""),
+    [specs, setSpecs] = useState<File[]>([]),
+    [drawings, setDrawings] = useState<File[]>([]),
+    [uploadError, setUploadError] = useState("");
+  const extra = [...specs, ...drawings];
   const emsFile = projectFiles[emsIndex];
+  const emsPath = emsFile?.filePath,
+    emsName = emsFile?.fileName;
+  /** What Run trade split sends: an uploaded file wins over a project file, as before. */
+  const splitSource = useMemo<SowSource | null>(
+    () =>
+      source
+        ? { type: "upload", file: source, label: source.name }
+        : emsName !== undefined
+          ? { type: "existing", filePath: emsPath ?? "", label: emsName }
+          : null,
+    [source, emsPath, emsName],
+  );
+  const sheets = useSowSheets(id, splitSource);
+  const [splitRun, setSplitRun] = useState<{
+      label: string;
+      finished: boolean;
+    } | null>(null),
+    [runError, setRunError] = useState(""),
+    [splitOverride, setSplitOverride] = useState<SowSplit | null>(),
+    [runCount, setRunCount] = useState(0);
+  const split = splitOverride !== undefined ? splitOverride : saved.split;
+  const runAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => runAbort.current?.abort(), []);
   const supportingCount =
     (supporting?.specifications.length ?? 0) +
     (supporting?.drawings.length ?? 0) +
@@ -157,13 +195,15 @@ export default function ScheduleWorkspace({
   >(null);
   const [project, setProject] = useState<string>(prefs.project || title),
     [employer, setEmployer] = useState<string>(prefs.client || client),
-    [method, setMethod] = useState<Method>(
-      methods.includes(prefs.method) ? prefs.method : methods[0],
+    [splitMethod, setSplitMethod] = useState<SowSplitMethod>(
+      sowSplitMethods.some((m) => m.value === prefs.splitMethod)
+        ? prefs.splitMethod
+        : "ai",
     ),
     [pre, setPre] = useState(prefs.pre !== false),
     [bw, setBw] = useState(prefs.bw !== false);
-  const [evidence, setEvidence] = useState<string[]>([]),
-    [revision, setRevision] = useState<File>(),
+  const method: Method = methods[0];
+  const [revision, setRevision] = useState<File>(),
     [delta, setDelta] = useState<ReturnType<typeof compareRows> | null>(null);
   const [revisionRows, setRevisionRows] = useState<ScheduleRow[] | null>(null);
   const [trade, setTrade] = useState(""),
@@ -189,7 +229,7 @@ export default function ScheduleWorkspace({
     observer.observe(workspace.current);
     return () => observer.disconnect();
   }, []);
-  const hasResults = rows.length > 0 || Boolean(saved.split);
+  const hasResults = rows.length > 0 || Boolean(split);
   const setup = setupChoice ?? (!compact || !hasResults);
   function toggleSetup() {
     setSetupChoice(!setup);
@@ -202,21 +242,21 @@ export default function ScheduleWorkspace({
     try {
       localStorage.setItem(
         prefKey,
-        JSON.stringify({ project, client: employer, method, pre, bw }),
+        JSON.stringify({ project, client: employer, splitMethod, pre, bw }),
       );
     } catch {
       tell("Project context could not be saved.");
     }
-  }, [prefKey, project, employer, method, pre, bw]);
+  }, [prefKey, project, employer, splitMethod, pre, bw]);
   useEffect(() => {
     checkVersion.current++;
     setReport(null);
-  }, [source, rows, evidence, extra, method, pre, bw]);
+  }, [source, rows, specs, drawings, pre, bw]);
   useEffect(() => {
     revisionVersion.current++;
     setDelta(null);
     setRevisionRows(null);
-  }, [rows, revision, method, pre, bw]);
+  }, [rows, revision, pre, bw]);
   const dirty = rows !== base || shared !== approvedShared;
   const apiProject = sowProject.project;
   useEffect(() => {
@@ -394,7 +434,7 @@ export default function ScheduleWorkspace({
     }
   }
   async function checkDocuments(useSource = false) {
-    if (busy || (!source && !rows.length) || !evidence.length) return;
+    if (busy || (!source && !rows.length) || !extra.length) return;
     const token = ++ticket.current,
       checkEpoch = checkVersion.current;
     setBusy(true);
@@ -407,7 +447,7 @@ export default function ScheduleWorkspace({
           : rows;
       const docs: { name: string; text: string }[] = [],
         unreadable: string[] = [];
-      for (const file of extra.filter((f) => evidence.includes(path(f)))) {
+      for (const file of extra) {
         if (token !== ticket.current) return;
         tell("Checking " + display(file) + "…");
         try {
@@ -557,14 +597,87 @@ export default function ScheduleWorkspace({
       tell((e as Error).message);
     }
   }
-  function setUpload(files: FileList | null) {
-    if (!files) return;
-    const incoming = Array.from(files);
-    setExtra((old) => [
-      ...old.filter((f) => !incoming.some((x) => path(x) === path(f))),
-      ...incoming,
+  /** Adds uploaded specifications or drawings, with the old screen's file rules. */
+  function addSupporting(files: FileList | null, kind: "spec" | "dwg") {
+    const incoming = Array.from(files ?? []);
+    const allowed = kind === "dwg" ? /\.pdf$/i : /\.(pdf|docx)$/i;
+    const accepted = incoming.filter((f) => allowed.test(f.name));
+    const rejected = incoming.filter((f) => !allowed.test(f.name));
+    const set = kind === "dwg" ? setDrawings : setSpecs;
+    set((old) => [
+      ...old.filter((f) => !accepted.some((x) => path(x) === path(f))),
+      ...accepted,
     ]);
-    setEvidence((old) => [...new Set([...old, ...incoming.map(path)])]);
+    if (!rejected.length) return setUploadError("");
+    const names =
+      rejected
+        .slice(0, 3)
+        .map((f) => f.name)
+        .join(", ") +
+      (rejected.length > 3 ? " and " + (rejected.length - 3) + " more" : "");
+    setUploadError(
+      "File not added: " +
+        names +
+        ". " +
+        (kind === "dwg"
+          ? "Drawing schedules accept PDF files only."
+          : "Specification sections accept PDF and Word (.docx) files only."),
+    );
+  }
+  async function runSplit() {
+    if (!splitSource)
+      return setRunError(
+        "Please select a schedule from EMS or upload a document in Step 1.",
+      );
+    if (sheets.loading)
+      return setRunError("Sheets are still loading. Please wait.");
+    if (sheets.error) return setRunError(sheets.error);
+    if (!sheets.sheets.length)
+      return setRunError("No sheets were found for this file.");
+    if (!sheets.selected.length)
+      return setRunError("Select at least one sheet.");
+    setRunError("");
+    runAbort.current?.abort();
+    const controller = new AbortController();
+    runAbort.current = controller;
+    const label = "Processing: " + splitSource.label;
+    setSplitRun({ label, finished: false });
+    try {
+      const result = await submitSowSplit(
+        id,
+        {
+          source: splitSource,
+          method: splitMethod,
+          inclPrelims: pre,
+          inclBwic: bw,
+          sheetIndexes: sheets.selected,
+          specifications: specs,
+          drawings,
+        },
+        controller.signal,
+      );
+      setSplitRun({ label, finished: true });
+      await new Promise((done) => window.setTimeout(done, 300));
+      if (controller.signal.aborted) return;
+      setSplitOverride(result);
+      setRunCount((n) => n + 1);
+      setSetupChoice(undefined);
+      setSplitRun(null);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      // As before, a failed run leaves the empty screen and the reason by the button.
+      setSplitOverride(null);
+      setSplitRun(null);
+      setRunError(
+        sowErrorMessage(err, "Trade split failed. Please try again."),
+      );
+    }
+  }
+  function newSplit() {
+    setSource(undefined);
+    setSplitOverride(null);
+    setRunError("");
+    setSetupChoice(undefined);
   }
   const tabIcons = [
     ClipboardList,
@@ -607,10 +720,18 @@ export default function ScheduleWorkspace({
   ];
   function selectSource(f?: File) {
     if (!f) return;
-    if (!supported.test(f.name)) {
-      tell("Choose an Excel, CSV, TSV, PDF or Word schedule.");
+    if (!sowScheduleFile.test(f.name)) {
+      const ext = f.name.includes(".")
+        ? "." + f.name.split(".").pop()!.toLowerCase()
+        : "";
+      setFileError(
+        "Only PDF, Excel and Word files (.pdf, .xlsx, .xls, .docx) are allowed." +
+          (ext ? " You selected a " + ext + " file." : ""),
+      );
       return;
     }
+    setFileError("");
+    setRunError("");
     setSource(f);
     setEmsIndex(-1);
     tell("");
@@ -701,6 +822,8 @@ export default function ScheduleWorkspace({
                   const index = Number(e.target.value);
                   setEmsIndex(index);
                   if (index >= 0) setSource(undefined);
+                  setFileError("");
+                  setRunError("");
                   tell("");
                 }}
               >
@@ -731,15 +854,30 @@ export default function ScheduleWorkspace({
                 <strong>
                   {source ? "Replace schedule" : "Upload schedule of works"}
                 </strong>
-                <small>PDF · Excel · CSV · Word</small>
+                <small>PDF · Excel · Word</small>
               </span>
               <input
                 aria-label="Upload schedule"
                 type="file"
-                accept=".xlsx,.csv,.tsv,.pdf,.docx"
-                onChange={(e) => selectSource(e.target.files?.[0])}
+                accept={sowScheduleAccept}
+                onChange={(e) => {
+                  selectSource(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
               />
             </label>
+            {fileError && (
+              <small role="alert" className="sow-error sow-field-error">
+                {fileError}
+              </small>
+            )}
+            <SheetPicker
+              sheets={sheets}
+              onChange={(selected) => {
+                sheets.setSelected(selected);
+                setRunError("");
+              }}
+            />
             {source && (
               <div className="sow-actions">
                 {(["Excel", "CSV"] as const).map((format) => (
@@ -801,8 +939,11 @@ export default function ScheduleWorkspace({
               <input
                 type="file"
                 multiple
-                accept=".pdf,.docx,.xlsx,.csv"
-                onChange={(e) => setUpload(e.target.files)}
+                accept=".pdf,.docx"
+                onChange={(e) => {
+                  addSupporting(e.target.files, "spec");
+                  e.target.value = "";
+                }}
               />
             </label>
             <label>
@@ -810,32 +951,46 @@ export default function ScheduleWorkspace({
               <input
                 type="file"
                 multiple
-                accept=".pdf,.docx,.xlsx,.csv"
-                onChange={(e) => setUpload(e.target.files)}
+                accept=".pdf"
+                onChange={(e) => {
+                  addSupporting(e.target.files, "dwg");
+                  e.target.value = "";
+                }}
               />
             </label>
-            <div className="sow-doc-list">
-              {extra
-                .filter((f) => f !== source)
-                .map((f, i) => (
-                  <label key={i}>
-                    <input
-                      type="checkbox"
-                      checked={evidence.includes(path(f))}
-                      onChange={(e) =>
-                        setEvidence((prev) =>
-                          e.target.checked
-                            ? [...prev, path(f)]
-                            : prev.filter((k) => k !== path(f)),
+            {uploadError && (
+              <small role="alert" className="sow-error sow-field-error">
+                {uploadError}
+              </small>
+            )}
+            {extra.length > 0 && (
+              <ul className="sow-upload-list" aria-label="Uploaded files">
+                {[
+                  ...specs.map((f) => ["spec", f] as const),
+                  ...drawings.map((f) => ["dwg", f] as const),
+                ].map(([kind, f]) => (
+                  <li key={kind + path(f)}>
+                    <b className={kind}>
+                      {kind === "dwg" ? "Drawing" : "Spec"}
+                    </b>
+                    <span title={display(f)}>{display(f)}</span>
+                    <button
+                      type="button"
+                      aria-label={"Remove " + display(f)}
+                      onClick={() =>
+                        (kind === "dwg" ? setDrawings : setSpecs)((old) =>
+                          old.filter((x) => x !== f),
                         )
                       }
-                    />
-                    {display(f)}
-                  </label>
+                    >
+                      ×
+                    </button>
+                  </li>
                 ))}
-            </div>
+              </ul>
+            )}
             <button
-              disabled={busy || !evidence.length || (!rows.length && !source)}
+              disabled={busy || !extra.length || (!rows.length && !source)}
               onClick={() => void checkDocuments(true)}
             >
               Check for gaps
@@ -861,11 +1016,15 @@ export default function ScheduleWorkspace({
             <label>
               Identify trades by
               <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value as Method)}
+                value={splitMethod}
+                onChange={(e) =>
+                  setSplitMethod(e.target.value as SowSplitMethod)
+                }
               >
-                {methods.map((m) => (
-                  <option key={m}>{m}</option>
+                {sowSplitMethods.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -909,24 +1068,45 @@ export default function ScheduleWorkspace({
           <div className="sow-run">
             <button
               className="sow-primary"
-              disabled={!source || busy}
-              onClick={() => void run()}
+              disabled={!splitSource || Boolean(splitRun)}
+              onClick={() => void runSplit()}
             >
               <Scissors size={16} />
-              {busy ? "Processing…" : "Run trade split"}
+              {splitRun ? "Processing…" : "Run trade split"}
             </button>
+            {splitRun ? (
+              <small className="sow-run-hint">
+                This may take around 2 minutes — please keep this page open.
+              </small>
+            ) : (
+              runError && (
+                <small role="alert" className="sow-error sow-run-hint">
+                  {runError}
+                </small>
+              )
+            )}
           </div>
         </aside>
         <div className={"sow-results" + (!hasResults ? " sow-empty" : "")}>
-          {saved.phase !== "ready" ? (
+          {splitRun ? (
             <SplitProgress
+              key="run"
+              label={splitRun.label}
+              speed="slow"
+              finished={splitRun.finished}
+            />
+          ) : saved.phase !== "ready" && splitOverride === undefined ? (
+            <SplitProgress
+              key="saved"
               label="Loading saved trade split…"
               speed="fast"
               finished={saved.phase === "finishing"}
             />
-          ) : saved.split ? (
+          ) : split ? (
             <SplitResults
-              split={saved.split}
+              key={runCount}
+              split={split}
+              onNewSplit={newSplit}
               compact={compact}
               setup={setup}
               onToggleSetup={toggleSetup}
@@ -1081,7 +1261,7 @@ export default function ScheduleWorkspace({
                     <button
                       className="sow-primary"
                       disabled={
-                        busy || !evidence.length || (!rows.length && !source)
+                        busy || !extra.length || (!rows.length && !source)
                       }
                       onClick={() => void checkDocuments()}
                     >

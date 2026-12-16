@@ -1,4 +1,10 @@
-import { ClipboardList, Layers, Package, PanelLeft } from "lucide-react";
+import {
+  ArrowLeft,
+  ClipboardList,
+  Layers,
+  Package,
+  PanelLeft,
+} from "lucide-react";
 import type { SowSplit } from "@/services/sowService";
 import { FullScheduleView } from "./FullScheduleView";
 
@@ -7,8 +13,10 @@ export function SplitResults({
   compact,
   setup,
   onToggleSetup,
+  onNewSplit,
 }: {
   split: SowSplit;
+  onNewSplit: () => void;
   compact: boolean;
   setup: boolean;
   onToggleSetup: () => void;
@@ -37,6 +45,10 @@ export function SplitResults({
             {split.pricingDocuments.length} pricing documents
           </small>
         </div>
+        <button className="sow-plain" onClick={onNewSplit}>
+          <ArrowLeft size={14} />
+          New Split
+        </button>
         {!compact && (
           <button
             className="sow-plain"
