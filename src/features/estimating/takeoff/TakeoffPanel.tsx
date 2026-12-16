@@ -46,42 +46,48 @@ export const PANEL_META: Record<PanelMode, ModeMeta> = {
     title: "Facade",
     icon: Building2,
     step: "Set confidence, then click Analyze Facade.",
-    description: "",
+    description:
+      "Detect and count windows on a facade section. Draw a region first, then analyze.",
     chip: "Facade options",
   },
   doorFinder: {
     title: "Door Finder",
     icon: DoorOpen,
     step: "Configure options, then click Find Doors.",
-    description: "",
+    description:
+      "Locate all door symbols inside the selected region of the drawing.",
     chip: "Door finder options",
   },
   wallFinder: {
     title: "Wall Finder",
     icon: PanelsTopLeft,
     step: "Configure options, then click Find Walls.",
-    description: "",
+    description:
+      "Detect walls and measure their total length within the selected area.",
     chip: "Wall finder options",
   },
   roomFinder: {
     title: "Room Finder",
     icon: LayoutTemplate,
     step: "Configure options, then click Find Rooms.",
-    description: "",
+    description:
+      "Identify room boundaries and calculate floor areas inside the selected region.",
     chip: "Room finder options",
   },
   searchText: {
     title: "Search Text",
     icon: Type,
     step: "Enter text and click Search.",
-    description: "",
+    description:
+      "Find text labels anywhere in the drawing. Matches are highlighted on the canvas.",
     chip: "Search text options",
   },
   floorArea: {
     title: "Floor Area",
     icon: LayoutGrid,
     step: "Click inside a room on the drawing.",
-    description: "",
+    description:
+      "Click inside a room on the drawing. The boundary is traced and its area computed automatically.",
     chip: "Floor area options",
   },
 };
@@ -236,6 +242,59 @@ export function AutoCountOptions({
         <small>More matches</small>
         <small>Stricter match</small>
       </div>
+    </section>
+  );
+}
+
+/** Search Text's options. */
+export function SearchTextOptions({
+  searchTerm,
+  onSearchTerm,
+  caseSensitive,
+  onCaseSensitive,
+  disabled,
+  error,
+}: {
+  searchTerm: string;
+  onSearchTerm: (v: string) => void;
+  caseSensitive: boolean;
+  onCaseSensitive: (v: boolean) => void;
+  disabled: boolean;
+  error: string | null;
+}) {
+  return (
+    <section className="to-options" aria-labelledby="to-options-heading">
+      <h4 id="to-options-heading">Search options</h4>
+      <div className="to-field">
+        <label htmlFor="to-search-term">
+          Search text <span aria-hidden>*</span>
+        </label>
+        <input
+          id="to-search-term"
+          value={searchTerm}
+          onChange={(e) => onSearchTerm(e.target.value)}
+          placeholder="e.g. SOCKET, LIGHT, FD30"
+          autoComplete="off"
+          required
+          disabled={disabled}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "to-search-error" : undefined}
+        />
+        {error && (
+          <p id="to-search-error" className="to-field-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <label className="to-check">
+        <input
+          type="checkbox"
+          checked={caseSensitive}
+          disabled={disabled}
+          onChange={(e) => onCaseSensitive(e.target.checked)}
+        />
+        <span>Case sensitive</span>
+      </label>
     </section>
   );
 }

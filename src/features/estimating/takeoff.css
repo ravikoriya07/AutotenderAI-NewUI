@@ -1006,3 +1006,48 @@ body:has(.takeoff) .app-content > header {
     z-index: 5;
   }
 }
+
+/* Text field in a tool panel (Search Text). */
+.to-field {
+  display: grid;
+  gap: 6px;
+}
+.to-field label {
+  color: var(--to-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.to-field label span {
+  color: #dc2626;
+}
+.to-field input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--to-line);
+  border-radius: 10px;
+  background: var(--to-paper);
+  color: var(--to-ink);
+  font-size: 13px;
+}
+.to-field input:focus-visible {
+  outline: 2px solid var(--to-accent);
+  outline-offset: 1px;
+}
+.to-field input[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+.to-field input:disabled {
+  opacity: 0.6;
+}
+.to-field-error {
+  margin: 0;
+  color: #dc2626;
+  font-size: 12px;
+}
+.to-check input:disabled + span {
+  opacity: 0.6;
+}

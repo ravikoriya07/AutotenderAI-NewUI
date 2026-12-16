@@ -33,6 +33,7 @@ import {
   BusyOverlay,
   ConfirmDialog,
   PANEL_META,
+  SearchTextOptions,
   StatRow,
   ToolPanel,
   type PanelMode,
@@ -153,14 +154,17 @@ export function QuantityTakeoffWorkspace({
     const t = window.setTimeout(() => setNotice(null), 4000);
     return () => window.clearTimeout(t);
   }, [notice]);
-  // Add Missing Count ends when another tool's panel takes over.
-  const { manualAdd, setManualAdd, setRoi } = ac;
+  // Add Missing Count / Highlight end when another tool's panel takes over.
+  const { manualAdd, setManualAdd, setRoi, searchManual, setSearchManual } = ac;
   useEffect(() => {
     if (lastTool !== "autoCount" && manualAdd) {
       setManualAdd(false);
       setRoi(null);
     }
   }, [lastTool, manualAdd, setManualAdd, setRoi]);
+  useEffect(() => {
+    if (lastTool !== "searchText" && searchManual) setSearchManual(false);
+  }, [lastTool, searchManual, setSearchManual]);
   useEffect(() => {
     const ac = new AbortController();
     setLoading(true);
@@ -209,7 +213,7 @@ export function QuantityTakeoffWorkspace({
   const file = pdfPhase === "ready" ? pdf : undefined;
   const [sidebar, setSidebar] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const busy = ac.loading;
+  const busy = ac.loading || ac.searching;
   const navigation = isNavigation(tool);
 
   function openPanel(mode?: PanelMode) {
@@ -233,6 +237,12 @@ export function QuantityTakeoffWorkspace({
   }, [saved, prompt, closePanel]);
 
   function selectTool(next: TakeoffTool) {
+    // Search Text always opens its panel, even when already picked.
+    if (next === "textSearch") {
+      setTool(next);
+      openPanel("searchText");
+      return;
+    }
     // Picking the active tool again does nothing, like the live app.
     if (next === tool) return;
     setTool(next);
@@ -241,13 +251,17 @@ export function QuantityTakeoffWorkspace({
   /** A box drawn on the drawing opens the tool's panel. */
   const onRoi = useCallback(
     (roi: CommittedRoi) => {
+      // A box in Search Text's "Add Missing Highlight" ends that mode.
+      const mode =
+        lastToolRef.current === "searchText" ? "searchText" : "autoCount";
+      if (mode === "searchText") setSearchManual(false);
       setRoi(roi);
-      setLastTool("autoCount");
+      setLastTool(mode);
       setSaved(true);
       setConfirmClear(false);
       if (narrow()) setSidebar(false);
     },
-    [setRoi, setLastTool],
+    [setRoi, setLastTool, setSearchManual],
   );
   function clearAnalysis() {
     ac.clear();
@@ -258,6 +272,9 @@ export function QuantityTakeoffWorkspace({
   }
   function toggleManualAdd() {
     if (ac.toggleManualAdd() && !ac.manualAdd) setLastTool("autoCount");
+  }
+  function toggleSearchManual() {
+    if (ac.toggleSearchManual() && !ac.searchManual) setLastTool("searchText");
   }
   const removable = (tool === "pointer" || tool === "autoCount") && !busy;
   const { roi, result, remove } = ac;
@@ -274,13 +291,26 @@ export function QuantityTakeoffWorkspace({
     ),
     [roi, result, removable, remove],
   );
-  const addMatch = Boolean(ac.roi && ac.result && ac.manualAdd);
+  const searchMode = lastTool === "searchText";
+  const boxAndResult = Boolean(ac.roi && ac.result);
+  const primaryLabel = searchMode
+    ? boxAndResult
+      ? "Add highlight"
+      : "Search"
+    : boxAndResult && ac.manualAdd
+      ? "Add match"
+      : "Analyze";
   const primaryDisabled =
     !id ||
     !selected ||
     busy ||
-    (ac.manualAdd && ac.result ? !ac.roi : !ac.roi && !ac.result);
-  const clearDisabled = busy || !(ac.roi || ac.result);
+    (searchMode
+      ? !boxAndResult && !ac.searchTerm.trim()
+      : ac.manualAdd && ac.result
+        ? !ac.roi
+        : // A search result has no region to detect again with.
+          !ac.roi && !(ac.result && lastKind === "autoCount"));
+  const clearDisabled = busy || !(ac.roi || ac.result || ac.searchTerm.trim());
   function selectFile(path: string) {
     // Clicking the open drawing again closes it, like the live app.
     choose(path === selected ? "" : path);
@@ -363,27 +393,41 @@ export function QuantityTakeoffWorkspace({
           <ToolPanel
             mode={lastTool}
             onClose={closePanel}
-            primaryLabel={addMatch ? "Add match" : "Analyze"}
-            onPrimary={() => void ac.analyze()}
+            primaryLabel={primaryLabel}
+            onPrimary={() =>
+              void ac.analyze(searchMode ? "searchText" : "autoCount")
+            }
             primaryDisabled={primaryDisabled}
             primaryLoading={busy}
             onClear={clearAnalysis}
             clearDisabled={clearDisabled}
             resultStamp={resultStamp}
             result={
-              resultVisible && lastKind === "autoCount" ? (
+              resultVisible &&
+              (lastKind === "autoCount" || lastKind === "searchText") ? (
                 <div className="to-stats">
                   <StatRow label="Count" value={ac.count} />
                 </div>
               ) : undefined
             }
           >
-            <AutoCountOptions
-              rotationInvariant={ac.rotationInvariant}
-              onRotationInvariant={ac.setRotationInvariant}
-              confidence={ac.confidence}
-              onConfidence={ac.setConfidence}
-            />
+            {searchMode ? (
+              <SearchTextOptions
+                searchTerm={ac.searchTerm}
+                onSearchTerm={ac.setSearchTerm}
+                caseSensitive={ac.caseSensitive}
+                onCaseSensitive={ac.setCaseSensitive}
+                disabled={ac.searching}
+                error={ac.searchError}
+              />
+            ) : (
+              <AutoCountOptions
+                rotationInvariant={ac.rotationInvariant}
+                onRotationInvariant={ac.setRotationInvariant}
+                confidence={ac.confidence}
+                onConfidence={ac.setConfidence}
+              />
+            )}
           </ToolPanel>
         )}
         {saved && navigation && (
@@ -528,7 +572,11 @@ export function QuantityTakeoffWorkspace({
                 key={selected}
                 file={file}
                 tool={tool}
-                drawRoi={tool === "autoCount" && !busy}
+                drawRoi={
+                  !busy &&
+                  (tool === "autoCount" ||
+                    (tool === "textSearch" && ac.searchManual))
+                }
                 onRoi={onRoi}
                 overlay={overlay}
               />
@@ -555,6 +603,26 @@ export function QuantityTakeoffWorkspace({
                       onClick={toggleManualAdd}
                     >
                       {ac.manualAdd ? "Cancel" : "Add Missing Count"}
+                    </button>
+                  ) : tool === "textSearch" ? (
+                    <button
+                      type="button"
+                      className="to-tool-action"
+                      aria-pressed={ac.searchManual}
+                      aria-label={
+                        ac.searchManual
+                          ? "Cancel manual highlight selection"
+                          : "Add missing highlight manually"
+                      }
+                      title={
+                        ac.searchManual
+                          ? "Cancel manual highlight selection."
+                          : "Draw a box on the PDF to add a missing text highlight."
+                      }
+                      disabled={lastKind !== "searchText" || !ac.result}
+                      onClick={toggleSearchManual}
+                    >
+                      {ac.searchManual ? "Cancel" : "Add Missing Highlight"}
                     </button>
                   ) : undefined
                 }
@@ -611,7 +679,9 @@ export function QuantityTakeoffWorkspace({
           {notice.text}
         </p>
       )}
-      {busy && <BusyOverlay text="Analyzing…" />}
+      {busy && (
+        <BusyOverlay text={ac.searching ? "Searching…" : "Analyzing…"} />
+      )}
       {prompt && (
         <ConfirmDialog
           title={prompt.title}
