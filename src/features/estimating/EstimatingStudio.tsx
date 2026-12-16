@@ -31,7 +31,6 @@ export function EstimatingStudio({
           id={project.id}
           title={project.title}
           section={section}
-          openEnquiries={() => onSection("Enquiry Management")}
           onBack={() => onSection(null)}
         />
       ) : (

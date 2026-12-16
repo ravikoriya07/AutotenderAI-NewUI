@@ -121,13 +121,11 @@ export function EstimatingPanels({
   title,
   section,
   onBack,
-  openEnquiries,
 }: {
   id: string;
   title: string;
   section: Section;
   onBack: () => void;
-  openEnquiries: () => void;
 }) {
   const { can } = useRoleAccess();
   const [tab, choose] = useState(
@@ -234,7 +232,6 @@ export function EstimatingPanels({
           title={title}
           client={project?.client || ""}
           back={onBack}
-          openEnquiries={openEnquiries}
         />
       </Suspense>
     );
