@@ -2074,7 +2074,8 @@
   color: var(--muted);
   font-size: 12px;
 }
-.sow-full-schedule .sow-scroll td select {
+.sow-full-schedule .sow-scroll td select,
+.sow-trade-docs .sow-scroll td select {
   width: 100%;
   min-width: 150px;
   max-width: 230px;
@@ -2085,11 +2086,13 @@
   color: var(--ink);
   font-size: 12px;
 }
-.sow-full-schedule .sow-scroll td select:disabled {
+.sow-full-schedule .sow-scroll td select:disabled,
+.sow-trade-docs .sow-scroll td select:disabled {
   color: var(--muted);
   background: var(--soft);
 }
-.sow-full-schedule .sow-scroll td select.sow-unallocated {
+.sow-full-schedule .sow-scroll td select.sow-unallocated,
+.sow-trade-docs .sow-scroll td select.sow-unallocated {
   border-color: #c2413b;
   background: color-mix(in srgb, #c2413b 8%, var(--paper));
 }
@@ -2158,4 +2161,94 @@
 .dark .sow-change-bar {
   background: color-mix(in srgb, #d98a12 16%, var(--paper));
   color: #ffc56b;
+}
+.sow-trade-docs .sow-catalog button > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.sow-trade-docs .sow-catalog b {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.sow-trade-docs .sow-catalog button.sow-unallocated b {
+  color: inherit;
+}
+.sow-nbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.sow-nbs i,
+.sow-tag {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 650;
+}
+.sow-tag {
+  display: inline-block;
+  margin-right: 6px;
+}
+.sow-tag.shared {
+  background: #fff1d6;
+  color: #9a5d00;
+}
+.sow-item-text .sow-note {
+  margin-top: 2px;
+  color: #9a5d00;
+  font-size: 10.5px;
+  font-style: italic;
+}
+.sow-module .sow-doc-hint {
+  margin: -8px 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.sow-trade-docs .sow-schedule-toolbar {
+  margin-bottom: 0;
+}
+.sow-trade-sheet.sow-trade-alloc td:nth-last-child(-n + 2) {
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  white-space: normal;
+}
+.sow-trade-sheet.sow-trade-alloc th:nth-last-child(-n + 2) {
+  text-align: left;
+}
+.sow-more-lines {
+  padding: 8px 16px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+.sow-doc-info {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sow-doc-info svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.sow-doc-info.warn {
+  border-color: color-mix(in srgb, #c2413b 25%, transparent);
+  background: color-mix(in srgb, #c2413b 8%, var(--paper));
+  color: #c2413b;
+}
+.dark .sow-doc-info.warn {
+  color: #ff9d97;
 }

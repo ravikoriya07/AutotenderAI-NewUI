@@ -36,6 +36,12 @@ export function isNaTrade(tradeId: string, trades: SowTrade[]): boolean {
   );
 }
 
+/** The saved values of a line that can be reallocated. */
+export type AllocationRow = Pick<
+  SowScheduleItem,
+  "itemKey" | "tradeId" | "overarchingTrade" | "sharedItemId"
+>;
+
 const none: Edits = { trades: {}, overarching: {}, shared: {} };
 
 export type ApplyNotice = {
@@ -83,7 +89,7 @@ export function useAllocationEdits(
   ]).size;
 
   /** The trade and overarching name a row shows, pending edits included. */
-  function rowValues(item: SowScheduleItem) {
+  function rowValues(item: AllocationRow) {
     const tradeId = edits.trades[item.itemKey] ?? item.tradeId;
     let overarching = edits.overarching[item.itemKey] ?? item.overarchingTrade;
     if (isNaTrade(tradeId, split.trades)) overarching = "N/A";
@@ -93,7 +99,7 @@ export function useAllocationEdits(
     return { tradeId, overarching, shared };
   }
 
-  function sync(item: SowScheduleItem, tradeId: string, name: string) {
+  function sync(item: AllocationRow, tradeId: string, name: string) {
     const key = item.itemKey;
     if (!key) return;
     setEdits((e) => {
@@ -111,7 +117,7 @@ export function useAllocationEdits(
     });
   }
 
-  function changeTrade(item: SowScheduleItem, tradeId: string) {
+  function changeTrade(item: AllocationRow, tradeId: string) {
     const current = rowValues(item).overarching;
     const choices = overarchingChoices(tradeId, split.trades);
     const name = isNaTrade(tradeId, split.trades)
@@ -126,11 +132,11 @@ export function useAllocationEdits(
     sync(item, tradeId, name);
   }
 
-  function changeOverarching(item: SowScheduleItem, name: string) {
+  function changeOverarching(item: AllocationRow, name: string) {
     sync(item, rowValues(item).tradeId, name);
   }
 
-  function changeShared(item: SowScheduleItem, checked: boolean) {
+  function changeShared(item: AllocationRow, checked: boolean) {
     const key = item.itemKey;
     if (!key) return;
     setEdits((e) => ({

@@ -87,6 +87,9 @@ export type SowTradeItem = {
   overarchingTrade: string;
   match: SowMatch;
   itemKey: string;
+  tradeId: string;
+  sourceSheet: string;
+  note: string;
 };
 
 export type SowTrade = {
@@ -184,6 +187,9 @@ function toTradeItem(raw: unknown): SowTradeItem {
     overarchingTrade: cell(pick(row, "overarching_trade", "overarchingTrade")),
     match: toMatch(pick(row, "match_confidence", "matchConfidence")),
     itemKey: cell(pick(row, "item_key", "itemKey")),
+    tradeId: cell(pick(row, "tradeId", "trade_id")),
+    sourceSheet: cell(row.source_sheet),
+    note: cell(row.note),
   };
 }
 
