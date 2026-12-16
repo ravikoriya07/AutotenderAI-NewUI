@@ -972,24 +972,24 @@
   color: var(--paper);
   border-color: var(--ink);
 }
-.sow-results > nav {
+.sow-results-body > nav {
   padding: 0 14px;
   gap: 0;
   background: var(--paper);
 }
-.sow-results > nav button {
+.sow-results-body > nav button {
   padding: 11px 10px 9px;
   flex: none;
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
 }
-.sow-results > nav button[aria-pressed="true"] {
+.sow-results-body > nav button[aria-pressed="true"] {
   border-bottom-color: var(--accent);
   background: transparent;
   color: var(--accent);
 }
-.sow-results > nav small {
+.sow-results-body > nav small {
   font-size: 10px;
   padding: 1px 5px;
   background: var(--tint);
@@ -1193,7 +1193,7 @@
     min-width: 0;
     padding: 9px 5px;
   }
-  .sow-results > nav {
+  .sow-results-body > nav {
     padding: 0 4px;
   }
   .sow-result-head {
@@ -1521,13 +1521,13 @@
   }
   .sow-appbar,
   .sow-result-head,
-  .sow-results > nav,
+  .sow-results-body > nav,
   .sow-results > .sow-metrics {
     padding-inline: var(--sow-gutter);
   }
   .sow-scroll table,
   .sow-intake .sow-step summary,
-  .sow-results > nav button,
+  .sow-results-body > nav button,
   .sow-result-head button,
   .sow-toolbar button,
   .sow-module :is(input[list], .sow-search input, .sow-file-select select) {
@@ -1873,7 +1873,10 @@
   background: var(--paper);
   color: var(--accent);
 }
-.sow-module .sow-list-heading h3 .sow-list-count {
+.sow-module
+  :is(.sow-list-heading, .sow-fs-bar, .sow-doc-bar)
+  h3
+  .sow-list-count {
   padding: 0;
   background: none;
   color: var(--muted);
@@ -2851,6 +2854,11 @@
   gap: 14px;
   max-width: 760px;
 }
+.sow-wb-body {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
 .sow-wb-head {
   display: flex;
   align-items: flex-start;
@@ -3202,4 +3210,240 @@
 }
 .sow-sheets .sow-sheet-nav:disabled {
   opacity: 0.4;
+}
+
+/* Toolbar rows: title and counts on the left, actions on the right, in one row as the old screen. */
+.sow-fs-bar,
+.sow-doc-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+.sow-module :is(.sow-fs-bar, .sow-doc-bar) h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-right: auto;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sow-fs-bar .sow-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sow-module :is(.sow-fs-bar, .sow-doc-bar) .sow-actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.sow-module :is(.sow-fs-bar, .sow-doc-bar) .sow-actions button {
+  padding: 6px 11px;
+  font-size: 12px;
+}
+.sow-module .sow-full-schedule .sow-sheets {
+  margin-bottom: 10px;
+}
+.sow-doc-pane {
+  min-width: 0;
+}
+.sow-doc-pane .sow-doc-hint {
+  margin: 0 0 8px;
+}
+
+/* Denser table rows, so more lines fit on screen. */
+.sow-module .sow-scroll :is(th, td) {
+  padding: 7px 10px;
+}
+.sow-module .sow-scroll .sow-section-row th {
+  padding: 7px 10px;
+}
+.sow-module :is(.sow-full-schedule, .sow-trade-docs) .sow-scroll td select {
+  height: 30px;
+  min-height: 30px;
+  padding: 3px 7px;
+}
+
+/* Thin scrollbars; a scroll inside a list does not move the page. */
+.sow-module
+  :is(
+    .sow-intake,
+    .sow-scroll,
+    .sow-shared-list,
+    .sow-rev-results,
+    .sow-wb-body,
+    nav.sow-catalog
+  ) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+  overscroll-behavior: contain;
+}
+
+/*
+ * Desktop: the screen fills the window, as the old screen did. The heading,
+ * tabs and sidebar stay in place; only the list scrolls, down to the bottom.
+ */
+@media (min-width: 1100px) and (min-height: 600px) {
+  .app-content:has(.sow-module) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  .app-content:has(.sow-module) > :not(main) {
+    flex: none;
+  }
+  .app-content > main:has(.sow-module) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    padding-bottom: var(--mc-bottom);
+  }
+  .sow-module {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .sow-module > :not(.sow-workspace-grid) {
+    flex: none;
+  }
+  .sow-module > .sow-workspace-grid {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .sow-module > .sow-workspace-grid:not(.is-compact) {
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .sow-workspace-grid:not(.is-compact) > .sow-intake {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  /* The run button stays in view at the foot of the sidebar. */
+  .sow-workspace-grid:not(.is-compact) .sow-run {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--paper);
+  }
+  .sow-workspace-grid:not(.is-compact) > .sow-results {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sow-workspace-grid:not(.is-compact)
+    > .sow-results
+    > :is(.sow-content, .sow-progress) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-results-body > * {
+    flex: none;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-results-body > .sow-content {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-results-body > .sow-content > * {
+    flex: none;
+  }
+  /* The lists fill what is left and scroll. */
+  .sow-workspace-grid:not(.is-compact)
+    .sow-results-body
+    > .sow-content
+    > :is(.sow-scroll, .sow-shared-list, .sow-rev-results, .sow-wb-body) {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-full-schedule > .sow-scroll {
+    margin: 0;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-full-schedule > .sow-change-bar {
+    margin-top: 10px;
+  }
+  .sow-workspace-grid:not(.is-compact)
+    .sow-results-body
+    > .sow-content:is(
+      .sow-shared-view,
+      .sow-revision-view,
+      .sow-workbook-view
+    ) {
+    padding-bottom: 0;
+  }
+  .sow-workspace-grid:not(.is-compact)
+    :is(.sow-shared-list, .sow-rev-results, .sow-wb-body) {
+    padding-bottom: 18px;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-results-body > .sow-workbook-view {
+    gap: 14px;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-workbook-view > .sow-wb-run {
+    padding: 12px 0 16px;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  /* Trade Documents: the document list and the open document scroll on their own. */
+  .sow-workspace-grid:not(.is-compact) .sow-results-body > .sow-package-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+    align-items: stretch;
+    padding-bottom: 0;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-package-view > nav.sow-catalog {
+    grid-row: 1;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-package-view > .sow-doc-pane {
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 16px 0 18px;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-doc-pane > * {
+    flex: none;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-doc-pane > .sow-trade-sheet {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-trade-sheet > * {
+    flex: none;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-doc-pane > .sow-trade-sheet {
+    margin: 0 0 10px;
+  }
+  .sow-workspace-grid:not(.is-compact) .sow-trade-sheet > .sow-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+  @container sow-results (min-width: 900px) {
+    .sow-workspace-grid:not(.is-compact) .sow-results-body > .sow-package-view {
+      grid-template-columns: clamp(165px, 14vw, 235px) minmax(0, 1fr);
+    }
+  }
+}
+/* Too narrow for all columns: the table scrolls sideways (the old sheet had a minimum width too). */
+@container sow-results (min-width: 621px) {
+  .sow-module :is(.sow-full-schedule, .sow-trade-docs) .sow-scroll table {
+    min-width: 900px;
+  }
 }

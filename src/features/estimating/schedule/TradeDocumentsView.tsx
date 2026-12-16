@@ -97,8 +97,8 @@ export function TradeDocumentsView({
           <strong>Select a document to preview</strong>
         </div>
       ) : (
-        <>
-          <div className="sow-list-heading">
+        <div className="sow-doc-pane">
+          <div className="sow-doc-bar">
             <h3 className={unallocated ? "sow-unallocated" : undefined}>
               {prefix(doc)}
               {doc.label}
@@ -107,6 +107,31 @@ export function TradeDocumentsView({
                 {doc.lineCount} items
               </small>
             </h3>
+            <div className="sow-actions">
+              <select
+                aria-label="Trade document"
+                value={doc.id}
+                onChange={(e) => onSelect(e.target.value)}
+              >
+                {docs.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {prefix(d) + d.label}
+                  </option>
+                ))}
+              </select>
+              <ChangeButtons edits={edits} />
+              {!unallocated && (
+                <DownloadButton
+                  key={doc.id}
+                  className="sow-primary"
+                  label="Download Excel"
+                  edits={edits}
+                  run={() =>
+                    downloadSowExport(jobId, "trade", doc.excelTradeId)
+                  }
+                />
+              )}
+            </div>
           </div>
           {unallocated && (
             <p className="sow-unallocated sow-doc-hint">
@@ -114,29 +139,6 @@ export function TradeDocumentsView({
               choose a trade for each one, then press Apply Changes.
             </p>
           )}
-          <div className="sow-actions sow-toolbar sow-schedule-toolbar">
-            <select
-              aria-label="Trade document"
-              value={doc.id}
-              onChange={(e) => onSelect(e.target.value)}
-            >
-              {docs.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {prefix(d) + d.label}
-                </option>
-              ))}
-            </select>
-            <ChangeButtons edits={edits} />
-            {!unallocated && (
-              <DownloadButton
-                key={doc.id}
-                className="sow-primary"
-                label="Download Excel"
-                edits={edits}
-                run={() => downloadSowExport(jobId, "trade", doc.excelTradeId)}
-              />
-            )}
-          </div>
           <ApplyNotice edits={edits} />
           <div className="sow-trade-sheet sow-trade-alloc">
             {!unallocated && (
@@ -146,7 +148,8 @@ export function TradeDocumentsView({
                 <span>Excel preview</span>
               </div>
             )}
-            <div className="sow-scroll">
+            {/* Another document opens at the top, as before. */}
+            <div className="sow-scroll" key={doc.id}>
               <table>
                 <thead>
                   <tr>
@@ -263,7 +266,7 @@ export function TradeDocumentsView({
               </span>
             </p>
           )}
-        </>
+        </div>
       )}
     </div>
   );

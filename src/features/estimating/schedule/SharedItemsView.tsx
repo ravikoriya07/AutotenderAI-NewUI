@@ -327,129 +327,135 @@ export function SharedItemsView({
         <span className="supporting">Supporting trade</span>
       </div>
       <ApplyNotice edits={edits} />
-      {!count ? (
-        <div className="sow-empty-state">
-          <Link2 size={22} />
-          <strong>No shared items identified</strong>
-          <small>
-            Items spanning multiple trades will appear here after a successful
-            trade split.
-          </small>
-        </div>
-      ) : (
-        items.map((item) => {
-          const title = item.desc || item.displayName;
-          return (
-            <article
-              key={item.id || item.ref}
-              className="sow-shared-card"
-              aria-label={"Shared item " + item.ref}
-            >
-              <header>
-                <span className="sow-shared-ref">{item.ref}</span>
-                <div>
-                  <strong title={title}>{title}</strong>
-                  {item.displayName && item.displayName !== title && (
-                    <small>{item.displayName}</small>
-                  )}
-                  <div className="sow-shared-chips">
-                    <span className="count">
-                      {item.trades.length} trade
-                      {item.trades.length === 1 ? "" : "s"}
-                    </span>
-                    {item.trades.map((t, i) => (
-                      <span key={i}>
-                        {t.lead && (
-                          <Star size={11} className="star" aria-label="Lead" />
-                        )}
-                        {t.trade}
+      <div className="sow-shared-list">
+        {!count ? (
+          <div className="sow-empty-state">
+            <Link2 size={22} />
+            <strong>No shared items identified</strong>
+            <small>
+              Items spanning multiple trades will appear here after a successful
+              trade split.
+            </small>
+          </div>
+        ) : (
+          items.map((item) => {
+            const title = item.desc || item.displayName;
+            return (
+              <article
+                key={item.id || item.ref}
+                className="sow-shared-card"
+                aria-label={"Shared item " + item.ref}
+              >
+                <header>
+                  <span className="sow-shared-ref">{item.ref}</span>
+                  <div>
+                    <strong title={title}>{title}</strong>
+                    {item.displayName && item.displayName !== title && (
+                      <small>{item.displayName}</small>
+                    )}
+                    <div className="sow-shared-chips">
+                      <span className="count">
+                        {item.trades.length} trade
+                        {item.trades.length === 1 ? "" : "s"}
                       </span>
-                    ))}
+                      {item.trades.map((t, i) => (
+                        <span key={i}>
+                          {t.lead && (
+                            <Star
+                              size={11}
+                              className="star"
+                              aria-label="Lead"
+                            />
+                          )}
+                          {t.trade}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={!item.itemKey}
-                  title={
-                    item.itemKey
-                      ? "Change the trade and overarching trade for this item"
-                      : "Cannot edit: this line has no item key"
-                  }
-                  aria-label="Edit trade and overarching trade"
-                  onClick={() => openEdit(item)}
-                >
-                  <Pencil size={13} /> Edit
-                </button>
-                <button
-                  type="button"
-                  title="Add a supporting trade to this item"
-                  onClick={() => setAdding(item)}
-                >
-                  Add trade
-                </button>
-              </header>
-              {item.trades.map((t, i) => (
-                <section
-                  key={i}
-                  className={"sow-shared-trade" + (t.lead ? " lead" : "")}
-                >
-                  <div className="sow-shared-trade-head">
-                    <span className="sow-shared-role">
-                      {t.lead ? "★ LEAD" : "SUPPORTING"}
-                    </span>
-                    <strong>{t.trade}</strong>
-                    {t.nbs && <code>{t.nbs}</code>}
-                    <span className="sow-shared-actions">
-                      {!t.lead && (
+                  <button
+                    type="button"
+                    disabled={!item.itemKey}
+                    title={
+                      item.itemKey
+                        ? "Change the trade and overarching trade for this item"
+                        : "Cannot edit: this line has no item key"
+                    }
+                    aria-label="Edit trade and overarching trade"
+                    onClick={() => openEdit(item)}
+                  >
+                    <Pencil size={13} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    title="Add a supporting trade to this item"
+                    onClick={() => setAdding(item)}
+                  >
+                    Add trade
+                  </button>
+                </header>
+                {item.trades.map((t, i) => (
+                  <section
+                    key={i}
+                    className={"sow-shared-trade" + (t.lead ? " lead" : "")}
+                  >
+                    <div className="sow-shared-trade-head">
+                      <span className="sow-shared-role">
+                        {t.lead ? "★ LEAD" : "SUPPORTING"}
+                      </span>
+                      <strong>{t.trade}</strong>
+                      {t.nbs && <code>{t.nbs}</code>}
+                      <span className="sow-shared-actions">
+                        {!t.lead && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            title="Make lead trade"
+                            aria-label={`Make ${t.trade} the lead trade`}
+                            onClick={() => void makeLead(item, t)}
+                          >
+                            <Star size={12} /> Make lead
+                          </button>
+                        )}
                         <button
                           type="button"
+                          className="sow-shared-delete"
                           disabled={busy}
-                          title="Make lead trade"
-                          aria-label={`Make ${t.trade} the lead trade`}
-                          onClick={() => void makeLead(item, t)}
+                          title="Remove"
+                          aria-label={`Remove ${t.trade}`}
+                          onClick={() => void remove(item, t)}
                         >
-                          <Star size={12} /> Make lead
+                          <Trash2 size={14} />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="sow-shared-delete"
-                        disabled={busy}
-                        title="Remove"
-                        aria-label={`Remove ${t.trade}`}
-                        onClick={() => void remove(item, t)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      </span>
+                    </div>
+                    <p className="sow-shared-scope">
+                      <strong>Scope: </strong>
+                      {t.scope}
+                    </p>
+                    {t.note && <p className="sow-shared-note">{t.note}</p>}
+                    <input
+                      type="text"
+                      aria-label={`Coordination note for ${t.trade}`}
+                      placeholder="Add coordination note for enquiry email..."
+                    />
+                  </section>
+                ))}
+                {!item.trades.length && (
+                  <div className="sow-shared-empty">
+                    <span>
+                      No trades currently assigned. Click <strong>Add</strong>{" "}
+                      to attach a trade to this shared item.
                     </span>
+                    <button type="button" onClick={() => setAdding(item)}>
+                      <Plus size={13} /> Add trade
+                    </button>
                   </div>
-                  <p className="sow-shared-scope">
-                    <strong>Scope: </strong>
-                    {t.scope}
-                  </p>
-                  {t.note && <p className="sow-shared-note">{t.note}</p>}
-                  <input
-                    type="text"
-                    aria-label={`Coordination note for ${t.trade}`}
-                    placeholder="Add coordination note for enquiry email..."
-                  />
-                </section>
-              ))}
-              {!item.trades.length && (
-                <div className="sow-shared-empty">
-                  <span>
-                    No trades currently assigned. Click <strong>Add</strong> to
-                    attach a trade to this shared item.
-                  </span>
-                  <button type="button" onClick={() => setAdding(item)}>
-                    <Plus size={13} /> Add trade
-                  </button>
-                </div>
-              )}
-            </article>
-          );
-        })
-      )}
+                )}
+              </article>
+            );
+          })
+        )}
+      </div>
       {editing && (
         <EditSharedDialog
           item={editing}

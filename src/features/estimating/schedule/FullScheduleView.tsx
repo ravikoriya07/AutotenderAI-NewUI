@@ -173,7 +173,7 @@ export function FullScheduleView({
           scroll={sheetScroll}
         />
       )}
-      <div className="sow-list-heading">
+      <div className="sow-fs-bar">
         <h3>
           Full Schedule
           <small className="sow-list-count">
@@ -194,18 +194,19 @@ export function FullScheduleView({
             <i className="low">Low</i>
           </span>
         )}
-      </div>
-      <div className="sow-actions sow-toolbar sow-schedule-toolbar">
         <span className="sow-hint">Change any dropdown to reassign</span>
-        <ChangeButtons edits={edits} />
-        <DownloadButton
-          label="Export"
-          edits={edits}
-          run={() => downloadSowExport(jobId, "schedule")}
-        />
+        <div className="sow-actions">
+          <ChangeButtons edits={edits} />
+          <DownloadButton
+            label="Export"
+            edits={edits}
+            run={() => downloadSowExport(jobId, "schedule")}
+          />
+        </div>
       </div>
       <ApplyNotice edits={edits} />
-      <div className="sow-scroll">
+      {/* A new sheet opens at the top, as before. */}
+      <div className="sow-scroll" key={sheet.name}>
         <table className="sow-api-table">
           <thead>
             <tr>

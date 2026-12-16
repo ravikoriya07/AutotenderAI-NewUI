@@ -176,130 +176,132 @@ export function WorkbookView({
       </header>
       <ApplyNotice edits={edits} />
 
-      <section className="sow-wb-section" aria-label="Workbook template">
-        <h4>
-          <ClipboardList size={14} /> Workbook Template
-        </h4>
-        {form.template ? (
-          <div className="sow-rev-pill">
-            <FileSpreadsheet size={15} />
-            <strong className="sow-wb-name">{form.template.name}</strong>
-            <button
-              type="button"
-              disabled={form.building}
-              onClick={form.clearTemplate}
-            >
-              change
-            </button>
-          </div>
-        ) : (
-          <>
-            <button
-              type="button"
-              className={
-                "sow-rev-drop" +
-                (dragging ? " is-over" : "") +
-                (form.templateError ? " has-error" : "")
-              }
-              onClick={() => input.current?.click()}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragging(false);
-                const files = e.dataTransfer.files;
-                if (!files.length)
-                  return form.setTemplateError("No file was dropped.");
-                if (files.length > 1)
-                  return form.setTemplateError(
-                    "Please drop only one template file.",
-                  );
-                void form.pickTemplate(files[0]);
-              }}
-            >
-              <Upload size={18} />
-              <strong>Upload DCK Tender Workbook template (.xlsx)</strong>
-              <small>Drop here or click to browse</small>
-            </button>
-            <p className="sow-wb-ems">
-              or use{" "}
+      <div className="sow-wb-body">
+        <section className="sow-wb-section" aria-label="Workbook template">
+          <h4>
+            <ClipboardList size={14} /> Workbook Template
+          </h4>
+          {form.template ? (
+            <div className="sow-rev-pill">
+              <FileSpreadsheet size={15} />
+              <strong className="sow-wb-name">{form.template.name}</strong>
               <button
                 type="button"
-                onClick={() =>
-                  edits.setNotice({
-                    kind: "info",
-                    text: "Opens the EMS template library",
-                  })
-                }
+                disabled={form.building}
+                onClick={form.clearTemplate}
               >
-                EMS template library ↗
+                change
               </button>
-              <span aria-hidden="true">|</span>
-              <span>EMS: standard template available</span>
-            </p>
-          </>
-        )}
-        <input
-          ref={input}
-          type="file"
-          hidden
-          aria-label="Workbook template file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          onChange={(e) => {
-            const picked = e.target.files?.[0];
-            e.target.value = "";
-            if (picked) void form.pickTemplate(picked);
-          }}
-        />
-        {form.templateError && (
-          <small role="alert" className="sow-wb-error">
-            <CircleX size={13} /> {form.templateError}
-          </small>
-        )}
-      </section>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={
+                  "sow-rev-drop" +
+                  (dragging ? " is-over" : "") +
+                  (form.templateError ? " has-error" : "")
+                }
+                onClick={() => input.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  const files = e.dataTransfer.files;
+                  if (!files.length)
+                    return form.setTemplateError("No file was dropped.");
+                  if (files.length > 1)
+                    return form.setTemplateError(
+                      "Please drop only one template file.",
+                    );
+                  void form.pickTemplate(files[0]);
+                }}
+              >
+                <Upload size={18} />
+                <strong>Upload DCK Tender Workbook template (.xlsx)</strong>
+                <small>Drop here or click to browse</small>
+              </button>
+              <p className="sow-wb-ems">
+                or use{" "}
+                <button
+                  type="button"
+                  onClick={() =>
+                    edits.setNotice({
+                      kind: "info",
+                      text: "Opens the EMS template library",
+                    })
+                  }
+                >
+                  EMS template library ↗
+                </button>
+                <span aria-hidden="true">|</span>
+                <span>EMS: standard template available</span>
+              </p>
+            </>
+          )}
+          <input
+            ref={input}
+            type="file"
+            hidden
+            aria-label="Workbook template file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            onChange={(e) => {
+              const picked = e.target.files?.[0];
+              e.target.value = "";
+              if (picked) void form.pickTemplate(picked);
+            }}
+          />
+          {form.templateError && (
+            <small role="alert" className="sow-wb-error">
+              <CircleX size={13} /> {form.templateError}
+            </small>
+          )}
+        </section>
 
-      <section className="sow-wb-section" aria-label="Include in workbook">
-        <h4>
-          <ListChecks size={14} /> Include in Workbook
-        </h4>
-        <div className="sow-wb-options">
-          {sowWorkbookSections.map((key) => {
-            const [label, sub] = sectionText(key, trades.length, psums);
-            return (
-              <label key={key}>
-                <input
-                  type="checkbox"
-                  name={key}
-                  checked={form.checked.includes(key)}
-                  disabled={form.building}
-                  onChange={(e) => form.toggle(key, e.target.checked)}
-                />
-                <span>
-                  <strong>{label}</strong>
-                  <small>{sub}</small>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </section>
+        <section className="sow-wb-section" aria-label="Include in workbook">
+          <h4>
+            <ListChecks size={14} /> Include in Workbook
+          </h4>
+          <div className="sow-wb-options">
+            {sowWorkbookSections.map((key) => {
+              const [label, sub] = sectionText(key, trades.length, psums);
+              return (
+                <label key={key}>
+                  <input
+                    type="checkbox"
+                    name={key}
+                    checked={form.checked.includes(key)}
+                    disabled={form.building}
+                    onChange={(e) => form.toggle(key, e.target.checked)}
+                  />
+                  <span>
+                    <strong>{label}</strong>
+                    <small>{sub}</small>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </section>
 
-      <section className="sow-wb-section" aria-label="Trades to include">
-        <h4>
-          <Scissors size={14} /> Trades to Include
-        </h4>
-        <div className="sow-wb-trades">
-          {trades.map((t) => (
-            <span key={t.id}>
-              {t.label}
-              <small>{t.lineCount}</small>
-            </span>
-          ))}
-        </div>
-      </section>
+        <section className="sow-wb-section" aria-label="Trades to include">
+          <h4>
+            <Scissors size={14} /> Trades to Include
+          </h4>
+          <div className="sow-wb-trades">
+            {trades.map((t) => (
+              <span key={t.id}>
+                {t.label}
+                <small>{t.lineCount}</small>
+              </span>
+            ))}
+          </div>
+        </section>
+      </div>
 
       <div className="sow-wb-run">
         <button

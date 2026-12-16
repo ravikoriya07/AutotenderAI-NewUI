@@ -287,81 +287,83 @@ export function RevisionView({
         )}
       </section>
       <ApplyNotice edits={edits} />
-      {!diff ? (
-        <div className="sow-empty-state">
-          <GitCompare size={22} />
-          <strong>No revision comparison yet</strong>
-          <small>
-            Upload the revised schedule above and press Compare Revision. The
-            comparison lists new, amended and deleted items. Trade documents are
-            not changed.
-          </small>
-        </div>
-      ) : (
-        <>
-          <div className="sow-rev-head">
-            <div>
-              <h3>{title}</h3>
-              <small>
-                Compared against the current schedule. Trade documents and the
-                Full Schedule are not changed.
-              </small>
+      <div className="sow-rev-results">
+        {!diff ? (
+          <div className="sow-empty-state">
+            <GitCompare size={22} />
+            <strong>No revision comparison yet</strong>
+            <small>
+              Upload the revised schedule above and press Compare Revision. The
+              comparison lists new, amended and deleted items. Trade documents
+              are not changed.
+            </small>
+          </div>
+        ) : (
+          <>
+            <div className="sow-rev-head">
+              <div>
+                <h3>{title}</h3>
+                <small>
+                  Compared against the current schedule. Trade documents and the
+                  Full Schedule are not changed.
+                </small>
+              </div>
+              {diff.revisionDate && (
+                <span className="sow-rev-issued">
+                  {(diff.revisionRef || "Rev") + " issued " + diff.revisionDate}
+                </span>
+              )}
+              <button type="button" onClick={() => exportReport(diff)}>
+                <Download size={13} /> Export Report
+              </button>
             </div>
-            {diff.revisionDate && (
-              <span className="sow-rev-issued">
-                {(diff.revisionRef || "Rev") + " issued " + diff.revisionDate}
-              </span>
+            <div className="sow-rev-stats">
+              <div className="new">
+                <b>+ {diff.summary.new}</b>New Items
+              </div>
+              <div className="amended">
+                <b>{diff.summary.amended}</b>Amended
+              </div>
+              <div className="deleted">
+                <b>− {diff.summary.deleted}</b>Deleted
+              </div>
+              <div className="unchanged">
+                <b>≈ {diff.summary.unchanged}</b>Unchanged
+              </div>
+            </div>
+            {groups.map(({ kind, label }) => {
+              const items = diff.changes.filter((c) => c.kind === kind);
+              if (!items.length) return null;
+              return (
+                <section
+                  key={kind}
+                  className={"sow-rev-group " + kind}
+                  aria-label={label}
+                >
+                  <h4>
+                    <span>{label}</span>
+                    {items.length} item{items.length === 1 ? "" : "s"} changed
+                  </h4>
+                  {items.map((c, i) => (
+                    <ChangeCard key={c.ref + ":" + i} change={c} />
+                  ))}
+                </section>
+              );
+            })}
+            {!diff.changes.some((c) =>
+              ["new", "amended", "deleted"].includes(c.kind),
+            ) && (
+              <div className="sow-rev-none">
+                <CircleCheck size={24} />
+                <strong>No changes found</strong>
+                <small>
+                  The revised schedule appears identical to the current version.
+                </small>
+              </div>
             )}
-            <button type="button" onClick={() => exportReport(diff)}>
-              <Download size={13} /> Export Report
-            </button>
-          </div>
-          <div className="sow-rev-stats">
-            <div className="new">
-              <b>+ {diff.summary.new}</b>New Items
-            </div>
-            <div className="amended">
-              <b>{diff.summary.amended}</b>Amended
-            </div>
-            <div className="deleted">
-              <b>− {diff.summary.deleted}</b>Deleted
-            </div>
-            <div className="unchanged">
-              <b>≈ {diff.summary.unchanged}</b>Unchanged
-            </div>
-          </div>
-          {groups.map(({ kind, label }) => {
-            const items = diff.changes.filter((c) => c.kind === kind);
-            if (!items.length) return null;
-            return (
-              <section
-                key={kind}
-                className={"sow-rev-group " + kind}
-                aria-label={label}
-              >
-                <h4>
-                  <span>{label}</span>
-                  {items.length} item{items.length === 1 ? "" : "s"} changed
-                </h4>
-                {items.map((c, i) => (
-                  <ChangeCard key={c.ref + ":" + i} change={c} />
-                ))}
-              </section>
-            );
-          })}
-          {!diff.changes.some((c) =>
-            ["new", "amended", "deleted"].includes(c.kind),
-          ) && (
-            <div className="sow-rev-none">
-              <CircleCheck size={24} />
-              <strong>No changes found</strong>
-              <small>
-                The revised schedule appears identical to the current version.
-              </small>
-            </div>
-          )}
-        </>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
