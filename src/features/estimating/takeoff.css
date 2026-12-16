@@ -702,6 +702,27 @@ body:has(.takeoff) .app-content > header {
 .to-matches[data-variant="doorFinder"] .to-roi {
   stroke: #059669;
 }
+/* Walls: purple lines with red ends and lengths, dashed region (live app). */
+.to-roi-wall {
+  stroke-dasharray: 8 4;
+}
+.to-wall {
+  stroke: rgba(128, 0, 128, 0.85);
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.to-wall-end {
+  fill: #ef4444;
+}
+.to-wall-label rect {
+  fill: rgba(255, 255, 255, 0.92);
+}
+.to-wall-label text {
+  fill: #ef4444;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+}
 .to-remove circle {
   fill: rgba(255, 255, 255, 0.92);
   stroke: rgba(220, 38, 38, 0.95);

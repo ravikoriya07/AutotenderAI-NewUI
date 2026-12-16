@@ -53,6 +53,9 @@ const SETTLE_MS = 140;
 export const BACKEND_SCALE = 2;
 // A box smaller than this (screen px) is a click, not a region (like old).
 const MIN_ROI_PX = 4;
+// A drag thinner than this and at least this long is a line (Wall Finder).
+const LINE_MAX_THICKNESS = 10;
+const LINE_MIN_LENGTH = 12;
 
 /** Draws a page's analysis layer: SVG in backend units; `k` = screen px per unit. */
 export type PageOverlay = (pageNumber: number, k: number) => ReactNode;
@@ -79,6 +82,7 @@ export function TakeoffCanvas({
   drawRoi = false,
   onRoi,
   overlay,
+  onLine,
 }: {
   file: File;
   tool: TakeoffTool;
@@ -86,6 +90,15 @@ export function TakeoffCanvas({
   drawRoi?: boolean;
   onRoi?: (roi: CommittedRoi) => void;
   overlay?: PageOverlay;
+  /**
+   * When set, a thin drag (under 10px across, at least 12px long) is a line,
+   * not a box — Wall Finder's hand-drawn wall, like the live app.
+   */
+  onLine?: (
+    pageNumber: number,
+    start: { x: number; y: number },
+    end: { x: number; y: number },
+  ) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -303,6 +316,12 @@ export function TakeoffCanvas({
     const unit = r.width / (pages[p.page - 1].width * BACKEND_SCALE);
     const w = Math.abs(p.x - draft.x0),
       h = Math.abs(p.y - draft.y0);
+    const thin = Math.min(w, h) * unit,
+      long = Math.max(w, h) * unit;
+    if (onLine && thin < LINE_MAX_THICKNESS && long >= LINE_MIN_LENGTH) {
+      onLine(p.page, { x: draft.x0, y: draft.y0 }, { x: p.x, y: p.y });
+      return;
+    }
     if (w * unit < MIN_ROI_PX || h * unit < MIN_ROI_PX) return;
     onRoi?.({
       pageNumber: p.page,

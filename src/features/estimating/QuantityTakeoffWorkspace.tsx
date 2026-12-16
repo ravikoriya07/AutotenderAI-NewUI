@@ -40,6 +40,8 @@ import {
 } from "./takeoff/TakeoffPanel";
 import { restoredKind, type CommittedRoi } from "./takeoff/qtoStorage";
 import { useDoorFinder } from "./takeoff/useDoorFinder";
+import { useWallFinder } from "./takeoff/useWallFinder";
+import { WallOverlay } from "./takeoff/WallOverlay";
 import "./takeoff.css";
 
 type Props = {
@@ -164,6 +166,15 @@ export function QuantityTakeoffWorkspace({
     confirm,
     showResult,
   });
+  const walls = useWallFinder({
+    jobId: id,
+    path: selected,
+    confidence: ac.confidence,
+    setLastKind,
+    notify,
+    confirm,
+    showResult,
+  });
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(null), 4000);
@@ -228,7 +239,7 @@ export function QuantityTakeoffWorkspace({
   const file = pdfPhase === "ready" ? pdf : undefined;
   const [sidebar, setSidebar] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const busy = ac.loading || ac.searching || doors.loading;
+  const busy = ac.loading || ac.searching || doors.loading || walls.loading;
   const navigation = isNavigation(tool);
 
   function openPanel(mode?: PanelMode) {
@@ -263,14 +274,19 @@ export function QuantityTakeoffWorkspace({
     setTool(next);
     if (next === "autoCount") setLastTool("autoCount");
     else if (next === "doorFinder") setLastTool("doorFinder");
+    else if (next === "wallFinder") setLastTool("wallFinder");
   }
   /** A box drawn on the drawing goes to the tool that drew it and opens its panel. */
   const setDoorRoi = doors.setRoi;
+  const setWallRoi = walls.setRoi;
   const onRoi = useCallback(
     (roi: CommittedRoi) => {
       if (tool === "doorFinder") {
         setDoorRoi(roi);
         setLastTool("doorFinder");
+      } else if (tool === "wallFinder") {
+        setWallRoi(roi);
+        setLastTool("wallFinder");
       } else {
         // A box in Search Text's "Add Missing Highlight" ends that mode.
         const mode =
@@ -283,11 +299,12 @@ export function QuantityTakeoffWorkspace({
       setConfirmClear(false);
       if (narrow()) setSidebar(false);
     },
-    [tool, setRoi, setDoorRoi, setLastTool, setSearchManual],
+    [tool, setRoi, setDoorRoi, setWallRoi, setLastTool, setSearchManual],
   );
   function clearAnalysis() {
     ac.clear();
     doors.clear();
+    walls.clear();
     lastToolRef.current = "autoCount";
     setLastToolState("autoCount");
     setResultVisible(false);
@@ -304,6 +321,8 @@ export function QuantityTakeoffWorkspace({
   const doorRemovable = (tool === "pointer" || tool === "doorFinder") && !busy;
   const { roi, result, remove } = ac;
   const { roi: doorRoi, result: doorResult, remove: removeDoor } = doors;
+  const wallRemovable = (tool === "pointer" || tool === "wallFinder") && !busy;
+  const { roi: wallRoi, result: wallResult, remove: removeWall } = walls;
   const overlay = useCallback(
     (page: number, k: number) => (
       <>
@@ -324,6 +343,14 @@ export function QuantityTakeoffWorkspace({
           removable={doorRemovable}
           onRemove={removeDoor}
         />
+        <WallOverlay
+          page={page}
+          k={k}
+          roi={wallRoi}
+          result={wallResult}
+          removable={wallRemovable}
+          onRemove={removeWall}
+        />
       </>
     ),
     [
@@ -335,41 +362,61 @@ export function QuantityTakeoffWorkspace({
       doorResult,
       doorRemovable,
       removeDoor,
+      wallRoi,
+      wallResult,
+      wallRemovable,
+      removeWall,
     ],
   );
   const searchMode = lastTool === "searchText";
   const doorMode = lastTool === "doorFinder";
+  const wallMode = lastTool === "wallFinder";
   const boxAndResult = Boolean(ac.roi && ac.result);
   const primaryLabel = doorMode
     ? doors.roi && doors.result
       ? "Add door"
       : "Find Doors"
-    : searchMode
-      ? boxAndResult
-        ? "Add highlight"
-        : "Search"
-      : boxAndResult && ac.manualAdd
-        ? "Add match"
-        : "Analyze";
+    : wallMode
+      ? walls.roi && walls.result
+        ? "Add wall"
+        : "Find Walls"
+      : searchMode
+        ? boxAndResult
+          ? "Add highlight"
+          : "Search"
+        : boxAndResult && ac.manualAdd
+          ? "Add match"
+          : "Analyze";
   const primaryDisabled =
     !id ||
     !selected ||
     busy ||
     (doorMode
       ? !doors.roi && !doors.result
-      : searchMode
-        ? !boxAndResult && !ac.searchTerm.trim()
-        : ac.manualAdd && ac.result
-          ? !ac.roi
-          : // A search result has no region to detect again with.
-            !ac.roi && !(ac.result && lastKind === "autoCount"));
+      : wallMode
+        ? !walls.roi && !walls.result
+        : searchMode
+          ? !boxAndResult && !ac.searchTerm.trim()
+          : ac.manualAdd && ac.result
+            ? !ac.roi
+            : // A search result has no region to detect again with.
+              !ac.roi && !(ac.result && lastKind === "autoCount"));
   function runPrimary() {
     if (doorMode) void doors.analyze();
+    else if (wallMode) void walls.analyze();
     else void ac.analyze(searchMode ? "searchText" : "autoCount");
   }
   const clearDisabled =
     busy ||
-    !(ac.roi || ac.result || ac.searchTerm.trim() || doors.roi || doors.result);
+    !(
+      ac.roi ||
+      ac.result ||
+      ac.searchTerm.trim() ||
+      doors.roi ||
+      doors.result ||
+      walls.roi ||
+      walls.result
+    );
   // The result card shows the count of whichever analysis ran last.
   const resultCount =
     lastKind === "doorFinder"
@@ -467,7 +514,15 @@ export function QuantityTakeoffWorkspace({
             clearDisabled={clearDisabled}
             resultStamp={resultStamp}
             result={
-              resultVisible && resultCount != null ? (
+              !resultVisible ? undefined : lastKind === "wallFinder" ? (
+                <div className="to-stats">
+                  <StatRow
+                    label="Total wall length"
+                    value={walls.totalLengthText}
+                  />
+                  <StatRow label="Total walls" value={walls.totalWalls} />
+                </div>
+              ) : resultCount != null ? (
                 <div className="to-stats">
                   <StatRow label="Count" value={resultCount} />
                 </div>
@@ -487,7 +542,7 @@ export function QuantityTakeoffWorkspace({
               <DetectionOptions
                 rotationInvariant={ac.rotationInvariant}
                 onRotationInvariant={
-                  doorMode ? undefined : ac.setRotationInvariant
+                  doorMode || wallMode ? undefined : ac.setRotationInvariant
                 }
                 confidence={ac.confidence}
                 onConfidence={ac.setConfidence}
@@ -641,10 +696,16 @@ export function QuantityTakeoffWorkspace({
                   !busy &&
                   (tool === "autoCount" ||
                     tool === "doorFinder" ||
+                    tool === "wallFinder" ||
                     (tool === "textSearch" && ac.searchManual))
                 }
                 onRoi={onRoi}
                 overlay={overlay}
+                onLine={
+                  tool === "wallFinder" && walls.result
+                    ? walls.drawLine
+                    : undefined
+                }
               />
               <TakeoffToolbar
                 tool={tool}
