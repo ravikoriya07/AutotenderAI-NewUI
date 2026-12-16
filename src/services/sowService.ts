@@ -752,9 +752,15 @@ export async function downloadSowExport(
   if (!blob.size) throw new Error("Download failed: file is empty.");
   const error = await blobError(blob);
   if (error) throw new Error(error);
-  const name =
+  saveBlob(
+    blob,
     attachmentName(response.headers["content-disposition"]) ??
-    (type === "trade" ? tradeDownloadName(trade) : downloadNames[type]);
+      (type === "trade" ? tradeDownloadName(trade) : downloadNames[type]),
+  );
+}
+
+/** Saves a downloaded file in the browser. */
+function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -763,6 +769,103 @@ export async function downloadSowExport(
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Max size of the DCK Tender Workbook template. */
+const workbookTemplateMaxBytes = 25 * 1024 * 1024;
+
+const workbookTemplateTypes = new Set([
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/octet-stream",
+  "application/zip",
+  "",
+]);
+
+/** Checks the workbook template like the old screen. Returns an error message, or null. */
+export async function validateSowWorkbookTemplate(
+  file: File | undefined,
+): Promise<string | null> {
+  if (!(file instanceof File)) return "Template file is required.";
+  const name = file.name.trim();
+  if (!name) return "Template file name is missing.";
+  const dot = name.lastIndexOf(".");
+  if ((dot >= 0 ? name.slice(dot).toLowerCase() : "") !== ".xlsx")
+    return "Template must be an Excel workbook (.xlsx).";
+  if (file.size <= 0) return "Template file is empty.";
+  if (file.size > workbookTemplateMaxBytes)
+    return "Template file is too large (max 25 MB).";
+  if (!workbookTemplateTypes.has((file.type || "").toLowerCase()))
+    return "Template must be a valid .xlsx Excel file.";
+  if (file.size < 4) return "Template file is not a valid .xlsx workbook.";
+  try {
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    // An .xlsx file is a ZIP, which starts with "PK".
+    if (head[0] !== 0x50 || head[1] !== 0x4b)
+      return "Template file does not appear to be a valid .xlsx workbook.";
+  } catch {
+    return "Could not read the template file. Please try again.";
+  }
+  return null;
+}
+
+/** The workbook sections; every key is sent as-is in "include". */
+export const sowWorkbookSections = [
+  "wb-include-summary",
+  "wb-include-sow",
+  "wb-include-comps",
+  "wb-include-psums",
+  "wb-include-sc",
+  "wb-include-links",
+] as const;
+
+export type SowWorkbookSection = (typeof sowWorkbookSections)[number];
+
+/**
+ * Builds the DCK Tender Workbook from the template and saves it.
+ * POST /sow/workbook/:job_id. Leave include out to build every section.
+ */
+export async function submitSowWorkbook(
+  jobId: string,
+  request: { template?: File; include?: SowWorkbookSection[] },
+): Promise<void> {
+  if (!request.template)
+    throw new Error(
+      "Please upload a DCK Tender Workbook template (.xlsx) before creating the workbook.",
+    );
+  const invalid = await validateSowWorkbookTemplate(request.template);
+  if (invalid) throw new Error(invalid);
+  const form = new FormData();
+  for (const key of request.include ?? []) form.append("include", key);
+  form.append("template", request.template);
+  let response;
+  try {
+    response = await apiClient.post<Blob>(
+      jobPath("/sow/workbook", jobId),
+      form,
+      {
+        ...multipart,
+        responseType: "blob",
+      } as SowRequestConfig,
+    );
+  } catch (err) {
+    const message = axios.isAxiosError(err)
+      ? await blobError(err.response?.data)
+      : null;
+    throw new Error(
+      message ?? sowErrorMessage(err, "Workbook generation failed"),
+    );
+  }
+  const blob = response.data;
+  if (!blob.size) throw new Error("Workbook generation failed: file is empty.");
+  const error = await blobError(blob);
+  // A JSON body is an error even without a message, as before.
+  if (error || blob.type.includes("json"))
+    throw new Error(error ?? "Workbook generation failed");
+  saveBlob(
+    blob,
+    attachmentName(response.headers["content-disposition"]) ??
+      `DCK_Tender_Workbook_${jobId.trim()}.xlsx`,
+  );
 }
 
 /** A failed request, with the HTTP status when there was one. */

@@ -2844,3 +2844,171 @@
     border-bottom: 1px solid var(--line);
   }
 }
+
+/* Create Workbook */
+.sow-workbook-view {
+  display: grid;
+  gap: 14px;
+  max-width: 760px;
+}
+.sow-wb-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--accent);
+}
+.sow-wb-head > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.sow-wb-head h3 {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.sow-wb-head p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.sow-workbook-view .sow-apply-notice {
+  margin: 0;
+}
+.sow-wb-section {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.sow-wb-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sow-wb-name {
+  margin-right: auto;
+}
+.sow-rev-drop.has-error {
+  border-color: #c2413b;
+  background: color-mix(in srgb, #c2413b 6%, var(--paper));
+}
+.sow-wb-ems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.sow-wb-ems button {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.sow-wb-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c2413b;
+  font-size: 12px;
+}
+.dark .sow-wb-error {
+  color: #ff9d97;
+}
+.sow-wb-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+.sow-wb-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--soft);
+  cursor: pointer;
+}
+.sow-wb-options label:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--tint);
+}
+.sow-wb-options input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+.sow-wb-options span {
+  display: grid;
+  gap: 2px;
+}
+.sow-wb-options strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sow-wb-options small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sow-wb-trades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sow-wb-trades span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sow-wb-trades small {
+  font-size: 10.5px;
+  opacity: 0.7;
+}
+.sow-wb-run {
+  display: grid;
+  gap: 8px;
+}
+.sow-wb-run .sow-primary {
+  justify-content: center;
+  min-height: 40px;
+}
+.sow-wb-run .sow-primary:disabled {
+  opacity: 0.6;
+}
+.sow-wb-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.sow-wb-status.success {
+  color: #218863;
+}
+.sow-wb-status.error {
+  color: #c2413b;
+}
+.dark .sow-wb-status.error {
+  color: #ff9d97;
+}
+@container sow-results (max-width: 620px) {
+  .sow-wb-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

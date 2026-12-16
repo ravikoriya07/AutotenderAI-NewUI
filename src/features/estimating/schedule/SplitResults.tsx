@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowLeft,
   ClipboardList,
+  FileSpreadsheet,
   GitCompare,
   Layers,
   Package,
@@ -19,12 +20,14 @@ import { RevisionView, revisionChangeCount } from "./RevisionView";
 import { SharedItemsView } from "./SharedItemsView";
 import { TradeDocumentsView } from "./TradeDocumentsView";
 import { useAllocationEdits } from "./useAllocationEdits";
+import { WorkbookView, type WorkbookForm } from "./WorkbookView";
 
 const views = [
   { name: "Full Schedule", icon: ClipboardList },
   { name: "Trade Documents", icon: Package },
   { name: "Shared Items", icon: Layers },
   { name: "Revision Diff", icon: GitCompare },
+  { name: "Create Workbook", icon: FileSpreadsheet },
 ] as const;
 
 export function SplitResults({
@@ -35,6 +38,7 @@ export function SplitResults({
   revisedFile,
   revisedFileError,
   onRevisedFile,
+  workbook,
 }: {
   jobId: string;
   split: SowSplit;
@@ -44,6 +48,8 @@ export function SplitResults({
   revisedFile?: File;
   revisedFileError: string;
   onRevisedFile: (file: File | undefined, error?: string) => void;
+  /** Create Workbook form, kept by the workspace across split runs. */
+  workbook: WorkbookForm;
 }) {
   const edits = useAllocationEdits(jobId, split, onSplitChange);
   // A new split opens on Full Schedule, as before.
@@ -144,6 +150,8 @@ export function SplitResults({
           sheetName={sheetName}
           onSheetChange={setSheetName}
         />
+      ) : view === "Create Workbook" ? (
+        <WorkbookView split={split} form={workbook} edits={edits} />
       ) : view === "Revision Diff" ? (
         <RevisionView
           diff={diff}

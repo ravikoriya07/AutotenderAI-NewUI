@@ -45,7 +45,7 @@ export type AllocationRow = Pick<
 const none: Edits = { trades: {}, overarching: {}, shared: {} };
 
 export type ApplyNotice = {
-  kind: "success" | "warning" | "error";
+  kind: "success" | "warning" | "error" | "info";
   text: string;
 };
 

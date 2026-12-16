@@ -47,6 +47,7 @@ import { SupportingDocsDialog } from "./SupportingDocsDialog";
 import { useSavedSplit } from "./useSavedSplit";
 import { SplitProgress } from "./SplitProgress";
 import { SplitResults } from "./SplitResults";
+import { useWorkbookForm } from "./WorkbookView";
 import { useSowSheets } from "./useSowSheets";
 import { SheetPicker } from "./SheetPicker";
 import {
@@ -206,6 +207,8 @@ export default function ScheduleWorkspace({
     [revisionError, setRevisionError] = useState(""),
     [delta, setDelta] = useState<ReturnType<typeof compareRows> | null>(null);
   const [revisionRows, setRevisionRows] = useState<ScheduleRow[] | null>(null);
+  // The Create Workbook template stays when the split runs again, like before.
+  const workbook = useWorkbookForm(id);
   const [trade, setTrade] = useState(""),
     [query, setQuery] = useState(""),
     [page, setPage] = useState(0),
@@ -687,6 +690,7 @@ export default function ScheduleWorkspace({
     setRevisionRows(null);
   }
   function newSplit() {
+    workbook.clearTemplate();
     setRevision(undefined);
     setRevisionError("");
     setSource(undefined);
@@ -1115,6 +1119,7 @@ export default function ScheduleWorkspace({
               revisedFile={revision}
               revisedFileError={revisionError}
               onRevisedFile={pickRevision}
+              workbook={workbook}
             />
           ) : (
             <>
