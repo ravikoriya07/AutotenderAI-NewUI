@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   ClipboardList,
   FileSpreadsheet,
   GitCompare,
@@ -39,6 +40,7 @@ export function SplitResults({
   revisedFileError,
   onRevisedFile,
   workbook,
+  runCount,
 }: {
   jobId: string;
   split: SowSplit;
@@ -50,12 +52,24 @@ export function SplitResults({
   onRevisedFile: (file: File | undefined, error?: string) => void;
   /** Create Workbook form, kept by the workspace across split runs. */
   workbook: WorkbookForm;
+  /** Goes up each time a split run finishes; the view goes back to Full Schedule, as before. */
+  runCount: number;
 }) {
   const edits = useAllocationEdits(jobId, split, onSplitChange);
+  const { setNotice } = edits;
   // A new split opens on Full Schedule, as before.
   const [view, setView] =
     useState<(typeof views)[number]["name"]>("Full Schedule");
   const [sheetName, setSheetName] = useState(split.sheets[0]?.name ?? "");
+  const sheetScroll = useRef(0);
+  // A new run keeps the open sheet, document and pending edits, and opens Full Schedule.
+  const lastRun = useRef(runCount);
+  useEffect(() => {
+    if (lastRun.current === runCount) return;
+    lastRun.current = runCount;
+    setView("Full Schedule");
+    setNotice(null);
+  }, [runCount, setNotice]);
   const [picked, setPicked] = useState("");
   // Keep the chosen document while it still exists, else the first one.
   const activeId = split.pricingDocuments.some((d) => d.id === picked)
@@ -104,8 +118,8 @@ export function SplitResults({
         <div>
           <h3>{tradeCount} trades identified</h3>
           <small>
-            {lineItems.toLocaleString("en-GB")} line items across{" "}
-            {split.pricingDocuments.length} pricing documents
+            {lineItems} line items across {split.pricingDocuments.length}{" "}
+            pricing documents
           </small>
         </div>
         <button className="sow-plain" onClick={onNewSplit}>
@@ -118,6 +132,20 @@ export function SplitResults({
           edits={edits}
           run={() => downloadSowExport(jobId, "all")}
         />
+        <button
+          type="button"
+          className="sow-primary"
+          onClick={() =>
+            edits.setNotice({
+              kind: "info",
+              text:
+                split.trades.length +
+                " trade packages ready. Open the EMS and the trades will be available in the Enquiry Generation module.",
+            })
+          }
+        >
+          Export to EMS <ArrowRight size={14} />
+        </button>
       </div>
       <nav aria-label="Schedule views">
         {views.map(({ name, icon: Icon }) => (
@@ -149,6 +177,7 @@ export function SplitResults({
           edits={edits}
           sheetName={sheetName}
           onSheetChange={setSheetName}
+          sheetScroll={sheetScroll}
         />
       ) : view === "Create Workbook" ? (
         <WorkbookView split={split} form={workbook} edits={edits} />

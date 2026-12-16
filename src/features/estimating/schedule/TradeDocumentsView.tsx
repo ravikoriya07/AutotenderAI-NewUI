@@ -55,6 +55,10 @@ export function TradeDocumentsView({
     if (list) list.push(item);
     else sections.set(name, [item]);
   }
+  // Rows are numbered 1..n down the whole document, across sections.
+  const rowNumbers = new Map<SowTradeItem, number>();
+  for (const items of sections.values())
+    for (const item of items) rowNumbers.set(item, rowNumbers.size + 1);
   const fileName = doc
     ? doc.label.replace(/[^a-zA-Z0-9 ]/g, "").replace(/\s+/g, "-") +
       "_Pricing.xlsx"
@@ -107,7 +111,7 @@ export function TradeDocumentsView({
           {unallocated && (
             <p className="sow-unallocated sow-doc-hint">
               These items could not be automatically assigned to a trade —
-              choose a trade for each one, then press Apply changes.
+              choose a trade for each one, then press Apply Changes.
             </p>
           )}
           <div className="sow-actions sow-toolbar sow-schedule-toolbar">
@@ -147,14 +151,15 @@ export function TradeDocumentsView({
                 <thead>
                   <tr>
                     {[
+                      "",
                       "Item",
                       "Description",
                       "Qty",
                       "Unit",
-                      "Overarching trade",
-                      "Trade allocation",
-                    ].map((h) => (
-                      <th key={h}>{h}</th>
+                      "Overarching Trade",
+                      "Trade Allocation",
+                    ].map((h, i) => (
+                      <th key={i}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -162,7 +167,7 @@ export function TradeDocumentsView({
                   {[...sections].map(([name, items]) => (
                     <Fragment key={name}>
                       <tr className="sow-section-row">
-                        <th colSpan={6} scope="rowgroup">
+                        <th colSpan={7} scope="rowgroup">
                           {name}
                         </th>
                       </tr>
@@ -177,7 +182,10 @@ export function TradeDocumentsView({
                         };
                         return (
                           <tr key={(item.itemKey || item.ref) + ":" + i}>
-                            <td data-label="Item">{show(item.ref)}</td>
+                            <td className="sow-row-num">
+                              {rowNumbers.get(item)}
+                            </td>
+                            <td data-label="Item">{item.ref}</td>
                             <td className="sow-item-text">
                               {item.sourceSheet && (
                                 <span className="sow-tag">
@@ -196,7 +204,7 @@ export function TradeDocumentsView({
                             <td data-label="Unit">{item.unit}</td>
                             {item.itemKey ? (
                               <>
-                                <td data-label="Overarching trade">
+                                <td data-label="Overarching Trade">
                                   <OverarchingSelect
                                     row={row}
                                     refText={show(item.ref)}
@@ -204,7 +212,7 @@ export function TradeDocumentsView({
                                     edits={edits}
                                   />
                                 </td>
-                                <td data-label="Trade allocation">
+                                <td data-label="Trade Allocation">
                                   <TradeSelect
                                     row={row}
                                     refText={show(item.ref)}
@@ -216,8 +224,8 @@ export function TradeDocumentsView({
                               </>
                             ) : (
                               <>
-                                <td data-label="Overarching trade">-</td>
-                                <td data-label="Trade allocation">-</td>
+                                <td data-label="Overarching Trade">-</td>
+                                <td data-label="Trade Allocation">-</td>
                               </>
                             )}
                           </tr>
@@ -241,7 +249,7 @@ export function TradeDocumentsView({
               <span>
                 {itemCount} item{itemCount === 1 ? "" : "s"} need manual
                 allocation. Choose a trade for each item, then press{" "}
-                <strong>Apply changes</strong>.
+                <strong>Apply Changes</strong>.
               </span>
             </p>
           ) : (
@@ -251,7 +259,7 @@ export function TradeDocumentsView({
                 Full Excel contains all{" "}
                 <strong>{doc.lineCount} line items</strong> grouped by section
                 heading. Change any dropdown to reassign, then press{" "}
-                <strong>Apply changes</strong>.
+                <strong>Apply Changes</strong>.
               </span>
             </p>
           )}

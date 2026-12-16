@@ -111,7 +111,7 @@ export function ChangeButtons({ edits }: { edits: AllocationEdits }) {
           </>
         ) : (
           <>
-            <Check size={13} /> Apply changes
+            <Check size={13} /> Apply Changes
           </>
         )}
       </button>

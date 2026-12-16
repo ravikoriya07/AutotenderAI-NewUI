@@ -833,26 +833,36 @@ export default function ScheduleWorkspace({
               speed="slow"
               finished={splitRun.finished}
             />
-          ) : loadingSaved ? (
-            <SplitProgress
-              key="saved"
-              label="Loading saved trade split…"
-              speed="fast"
-              finished={saved.phase === "finishing"}
-            />
-          ) : split ? (
-            <SplitResults
-              key={runCount}
-              jobId={id}
-              split={split}
-              onNewSplit={newSplit}
-              onSplitChange={setSplitOverride}
-              revisedFile={revision}
-              revisedFileError={revisionError}
-              onRevisedFile={pickRevision}
-              workbook={workbook}
-            />
           ) : (
+            loadingSaved && (
+              <SplitProgress
+                key="saved"
+                label="Loading saved trade split…"
+                speed="fast"
+                finished={saved.phase === "finishing"}
+              />
+            )
+          )}
+          {split && !loadingSaved && (
+            // Kept (hidden) while a new split runs, so the open sheet, document and edits stay, as before.
+            <div
+              className="sow-results-body"
+              style={{ display: splitRun ? "none" : "contents" }}
+            >
+              <SplitResults
+                jobId={id}
+                split={split}
+                onNewSplit={newSplit}
+                onSplitChange={setSplitOverride}
+                revisedFile={revision}
+                revisedFileError={revisionError}
+                onRevisedFile={pickRevision}
+                workbook={workbook}
+                runCount={runCount}
+              />
+            </div>
+          )}
+          {!split && !splitRun && !loadingSaved && (
             <div className="sow-content">
               <div className="sow-welcome">
                 <FileText size={47} strokeWidth={1.25} />
