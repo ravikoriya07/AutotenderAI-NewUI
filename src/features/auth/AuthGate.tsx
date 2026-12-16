@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { AppLoading } from "@/shared/PageLoading";
 import { clearAuthSession, getAuthToken } from "@/lib/authStorage";
 import { verifyToken } from "@/services/authService";
 import { authPath, safeReturnPath } from "@/lib/appRoutes";
@@ -72,15 +72,7 @@ export function AuthGate({ children }: AuthGateProps) {
   }, [isPublicRoute, router]);
 
   if (checking) {
-    return (
-      <div
-        className="flex min-h-screen items-center justify-center"
-        role="status"
-        aria-label="Checking your session"
-      >
-        <Loader2 className="size-8 animate-spin text-neutral-900" aria-hidden />
-      </div>
-    );
+    return <AppLoading label="Checking your session" />;
   }
 
   return <>{children}</>;

@@ -66,6 +66,7 @@ import {
   type Tender,
 } from "./TenderIntake";
 import { TenderWorkspacePanel } from "./TenderWorkspacePanel";
+import { PageLoading } from "@/shared/PageLoading";
 
 const BidStudio = lazy(() =>
   import("../bid-studio/BidStudio").then((m) => ({ default: m.BidStudio })),
@@ -761,7 +762,7 @@ function ProjectDetail({
   if (studio === "bid" && can("editBids"))
     return (
       <>
-        <Suspense fallback={<p role="status">Loading Bid Studio…</p>}>
+        <Suspense fallback={<PageLoading label="Loading Bid Studio…" />}>
           <BidStudio project={project[0]} onBack={() => onOpenSection(null)} />
         </Suspense>
         <div className="fixed bottom-16 right-4 z-40 sm:bottom-5 sm:right-6">
@@ -771,7 +772,7 @@ function ProjectDetail({
     );
   if (studio === "estimating" && can("estimate"))
     return (
-      <Suspense fallback={<p role="status">Loading estimating…</p>}>
+      <Suspense fallback={<PageLoading label="Loading estimating…" />}>
         <EstimatingStudio
           onBack={() => onOpenSection(null)}
           project={lessonContext}

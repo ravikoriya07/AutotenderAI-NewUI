@@ -18,6 +18,7 @@ import { ScheduleOfWorksWorkspace } from "./ScheduleOfWorksWorkspace";
 import { QuantityTakeoffWorkspace } from "./QuantityTakeoffWorkspace";
 import { useRoleAccess } from "../settings/roleAccess";
 import { readTenders, projectRows } from "../projects/projectData";
+import { PageLoading } from "@/shared/PageLoading";
 
 export const sections = [
   "Schedule of Works",
@@ -225,7 +226,7 @@ export function EstimatingPanels({
   );
   if (section === "Schedule of Works" && can("viewDocuments"))
     return (
-      <Suspense fallback={<p>Loading schedule…</p>}>
+      <Suspense fallback={<PageLoading label="Loading schedule…" />}>
         <ScheduleWorkspace key={id} id={id} title={title} back={onBack} />
       </Suspense>
     );

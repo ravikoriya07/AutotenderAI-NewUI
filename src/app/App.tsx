@@ -37,6 +37,7 @@ import {
   type SettingsTab,
   type ProjectSection,
 } from "@/lib/appRoutes";
+import { PageLoading } from "@/shared/PageLoading";
 
 const Analytics = lazy(() => import("../Analytics"));
 type Page = AppPage;
@@ -430,7 +431,7 @@ export function App() {
               ) : page === "Library" ? (
                 <Documents />
               ) : page === "Analytics" ? (
-                <Suspense fallback={<p role="status">Loading analytics…</p>}>
+                <Suspense fallback={<PageLoading label="Loading analytics…" />}>
                   <Analytics />
                 </Suspense>
               ) : page === "Settings" ? (

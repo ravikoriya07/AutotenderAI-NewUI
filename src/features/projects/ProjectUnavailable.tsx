@@ -4,9 +4,9 @@ import {
   CircleAlert,
   FolderSearch,
   LayoutDashboard,
-  Loader2,
   RotateCw,
 } from "lucide-react";
+import { PageLoading } from "@/shared/PageLoading";
 
 const buttonBase =
   "flex h-9 w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold transition-colors sm:w-auto";
@@ -44,16 +44,7 @@ export function ProjectUnavailable({
   onBack: () => void;
   onDashboard: () => void;
 }) {
-  if (status === "loading")
-    return (
-      <Panel role="status">
-        <Loader2
-          className="mx-auto size-6 animate-spin text-neutral-400"
-          aria-hidden="true"
-        />
-        <p className="mb-0 mt-3 text-sm text-neutral-500">Loading project…</p>
-      </Panel>
-    );
+  if (status === "loading") return <PageLoading label="Loading project…" />;
 
   const missing = status === "missing";
   const Icon = missing ? FolderSearch : CircleAlert;
