@@ -164,6 +164,30 @@ export function SplitResults({
           Export to EMS <ArrowRight size={14} />
         </button>
       </div>
+      {/* On a narrow screen the tabs become this picker, as in the client design. */}
+      <label className="sow-view-picker">
+        <span>Schedule view</span>
+        <select
+          aria-label="Schedule view"
+          value={view}
+          onChange={(e) => {
+            setView(e.target.value as (typeof views)[number]["name"]);
+            edits.setNotice(null);
+          }}
+        >
+          {views.map(({ name }) => (
+            <option key={name} value={name}>
+              {name}
+              {name === "Shared Items" && split.sharedItems.length > 0
+                ? ` (${split.sharedItems.length})`
+                : ""}
+              {name === "Revision Diff" && changes > 0
+                ? ` (${changes} change${changes === 1 ? "" : "s"})`
+                : ""}
+            </option>
+          ))}
+        </select>
+      </label>
       <nav aria-label="Schedule views">
         {views.map(({ name, icon: Icon }) => (
           <button
