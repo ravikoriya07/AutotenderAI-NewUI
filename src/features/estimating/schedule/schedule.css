@@ -3012,3 +3012,160 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Sidebar, as the old sections */
+.sow-ems-notice {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  margin: 2px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.sow-ems-notice > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+.sow-ems-notice > small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.sow-ems-files {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.sow-step .sow-ems-files label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sow-step .sow-ems-files label:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--tint);
+}
+.sow-ems-files input {
+  flex: none;
+  accent-color: var(--accent);
+}
+.sow-ems-files span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sow-ems-link {
+  margin: -4px 0 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+.sow-ems-link button,
+.sow-file-pill button {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.sow-module small.sow-ems-message {
+  display: block;
+  margin: -2px 0 8px;
+  color: var(--accent);
+  font-size: 11px;
+}
+.sow-ems-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.sow-ems-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.sow-file-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+}
+.sow-file-pill svg {
+  flex: none;
+}
+.sow-file-pill strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sow-file-pill small {
+  margin-right: auto;
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.sow-convert-box {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.sow-convert-box .sow-convert {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.sow-module small.sow-convert-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.sow-module small.sow-convert-status.ok {
+  color: #218863;
+}
+.sow-module small.sow-convert-status.error {
+  color: #c2413b;
+}
+.dark .sow-module small.sow-convert-status.error {
+  color: #ff9d97;
+}
+.sow-step label.sow-drop.is-over {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.sow-required {
+  color: #c2413b;
+  font-weight: 700;
+}
+.sow-step .sow-ems-link button,
+.sow-step .sow-file-pill button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  min-height: 0;
+  font-size: inherit;
+}

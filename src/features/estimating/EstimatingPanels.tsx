@@ -226,13 +226,7 @@ export function EstimatingPanels({
   if (section === "Schedule of Works" && can("viewDocuments"))
     return (
       <Suspense fallback={<p>Loading schedule…</p>}>
-        <ScheduleWorkspace
-          key={id}
-          id={id}
-          title={title}
-          client={project?.client || ""}
-          back={onBack}
-        />
+        <ScheduleWorkspace key={id} id={id} title={title} back={onBack} />
       </Suspense>
     );
   if (section === "Quantity Takeoff" && can("viewDocuments"))

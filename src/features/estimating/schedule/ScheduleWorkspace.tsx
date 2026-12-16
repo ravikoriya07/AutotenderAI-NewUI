@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDownUp,
   ArrowLeft,
   ArrowRight,
   ChevronDown,
-  Download,
+  CircleCheck,
+  CircleX,
   FileSpreadsheet,
   FileText,
-  FolderOpen,
   Globe,
+  LoaderCircle,
+  PencilRuler,
+  RefreshCw,
   Scissors,
   Search,
+  Sparkles,
   Upload,
 } from "lucide-react";
 import { documentPath } from "../../../shared/tenderPack";
-import { downloadReport } from "../../../shared/office";
-import type { ScheduleRow } from "../work";
-import { methods, parseSchedule, type Method } from "./parse";
+import { methods, parseSchedule } from "./parse";
 import { useSowProject } from "./useSowProject";
 import { SupportingDocsDialog } from "./SupportingDocsDialog";
 import { useSavedSplit } from "./useSavedSplit";
@@ -35,24 +38,50 @@ import {
   type SowSplitMethod,
 } from "@/services/sowService";
 import "./schedule.css";
+
 const path = (f: File) => documentPath(f);
 const display = (f: File) => path(f).split(/[\\/]/).pop() || f.name;
+/** File names in a step header are cut like the old screen. */
+const shortName = (name: string) =>
+  name.length > 18 ? name.substring(0, 16) + "…" : name;
+/** "120 KB · PDF", as on the old file pill. */
+function fileMeta(f: File) {
+  const kb = Math.round(f.size / 1024);
+  const ext = (f.name.split(".").pop() || "").toUpperCase();
+  return (
+    (kb > 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " KB") + " · " + ext
+  );
+}
+/** Quoted CSV cell; a leading formula sign is escaped. */
+function csvCell(cell: string) {
+  const safe =
+    /^\s*[=+@-]/.test(cell) && !/^[-+]?\d+(\.\d+)?$/.test(cell)
+      ? "'" + cell
+      : cell;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+type StepId = 1 | 2 | 3 | 4 | 5;
+
 function Step({
   number,
   title,
   children,
   open = false,
   hint,
+  stepRef,
 }: {
-  number: number;
+  number: StepId;
   title: string;
   children: React.ReactNode;
   open?: boolean;
   hint?: string;
+  stepRef: (el: HTMLDetailsElement | null) => void;
 }) {
   return (
     <details
-      id={title === "Specification & Drawings" ? "sow-supporting" : undefined}
+      ref={stepRef}
+      id={number === 2 ? "sow-supporting" : undefined}
       className="sow-step"
       open={open}
     >
@@ -66,47 +95,68 @@ function Step({
     </details>
   );
 }
-const toTable = (rows: ScheduleRow[]) => [
-  [
-    "Ref",
-    "Description",
-    "Quantity",
-    "Unit",
-    "Trade",
-    "Package",
-    "Confidence",
-    "Source",
-  ],
-  ...rows.map((r) => [
-    r.sourceRef || r.ref,
-    r.description,
-    r.qty,
-    r.unit,
-    r.trade,
-    r.package,
-    r.confidence,
-    r.source || "",
-  ]),
-];
+
+/** A dashed drop zone that also opens the file picker, like the old upload areas. */
+function DropZone({
+  label,
+  hint,
+  icon,
+  accept,
+  multiple,
+  inputLabel,
+  onFiles,
+}: {
+  label: string;
+  hint: string;
+  icon: React.ReactNode;
+  accept: string;
+  multiple?: boolean;
+  inputLabel: string;
+  onFiles: (files: FileList) => void;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <label
+      className={"sow-drop" + (over ? " is-over" : "")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        onFiles(e.dataTransfer.files);
+      }}
+    >
+      {icon}
+      <span>
+        <strong>{label}</strong>
+        <small>{hint}</small>
+      </span>
+      <input
+        aria-label={inputLabel}
+        type="file"
+        multiple={multiple}
+        accept={accept}
+        onChange={(e) => {
+          if (e.target.files) onFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
 export default function ScheduleWorkspace({
   id,
   title,
-  client,
   back,
 }: {
   id: string;
   title: string;
-  client: string;
   back: () => void;
 }) {
-  const prefKey = "autotender-sow-context:" + id;
-  const [prefs] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(prefKey) || "{}") || {};
-    } catch {
-      return {};
-    }
-  });
   const sowProject = useSowProject(id);
   const saved = useSavedSplit(id);
   const projectFiles = sowProject.project?.files ?? [];
@@ -114,14 +164,16 @@ export default function ScheduleWorkspace({
   const [source, setSource] = useState<File>(),
     [emsIndex, setEmsIndex] = useState(-1),
     [fileError, setFileError] = useState(""),
+    [emsNotice, setEmsNotice] = useState(""),
     [specs, setSpecs] = useState<File[]>([]),
     [drawings, setDrawings] = useState<File[]>([]),
     [uploadError, setUploadError] = useState("");
   const extra = [...specs, ...drawings];
-  const emsFile = projectFiles[emsIndex];
-  const emsPath = emsFile?.filePath,
-    emsName = emsFile?.fileName;
-  /** What Run trade split sends: an uploaded file wins over a project file, as before. */
+  const emsFile = source ? undefined : projectFiles[emsIndex];
+  const pickedEms = projectFiles[emsIndex];
+  const emsPath = pickedEms?.filePath,
+    emsName = pickedEms?.fileName;
+  /** What Run AI Trade Split sends: an uploaded file wins over a project file, as before. */
   const splitSource = useMemo<SowSource | null>(
     () =>
       source
@@ -140,6 +192,9 @@ export default function ScheduleWorkspace({
     [splitOverride, setSplitOverride] = useState<SowSplit | null>(),
     [runCount, setRunCount] = useState(0);
   const split = splitOverride !== undefined ? splitOverride : saved.split;
+  const loadingSaved = saved.phase !== "ready" && splitOverride === undefined;
+  // The old button was busy while a split ran or the saved split loaded.
+  const processing = Boolean(splitRun) || loadingSaved;
   const runAbort = useRef<AbortController | null>(null);
   useEffect(() => () => runAbort.current?.abort(), []);
   const supportingCount =
@@ -149,22 +204,21 @@ export default function ScheduleWorkspace({
   const [docsDialog, setDocsDialog] = useState<
     "Specifications" | "Drawings" | null
   >(null);
-  const [project, setProject] = useState<string>(prefs.project || title),
-    [employer, setEmployer] = useState<string>(prefs.client || client),
-    [splitMethod, setSplitMethod] = useState<SowSplitMethod>(
-      sowSplitMethods.some((m) => m.value === prefs.splitMethod)
-        ? prefs.splitMethod
-        : "ai",
-    ),
-    [pre, setPre] = useState(prefs.pre !== false),
-    [bw, setBw] = useState(prefs.bw !== false);
-  const method: Method = methods[0];
+  // Not saved between visits: the old screen started from these every time.
+  const [project, setProject] = useState(title),
+    [employer, setEmployer] = useState(""),
+    [splitMethod, setSplitMethod] = useState<SowSplitMethod>("ai"),
+    [pre, setPre] = useState(true),
+    [bw, setBw] = useState(true);
   const [revision, setRevision] = useState<File>(),
     [revisionError, setRevisionError] = useState("");
   // The Create Workbook template stays when the split runs again, like before.
   const workbook = useWorkbookForm(id);
-  const [busy, setBusy] = useState(false),
-    [message, tell] = useState("");
+  const [converting, setConverting] = useState(false),
+    [convertStatus, setConvertStatus] = useState<{
+      ok: boolean;
+      text: string;
+    } | null>(null);
   const workspace = useRef<HTMLElement>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -175,56 +229,75 @@ export default function ScheduleWorkspace({
     observer.observe(workspace.current);
     return () => observer.disconnect();
   }, []);
+
+  // Steps open like the old sections: they open on these events and never close by themselves.
+  const steps = useRef<Partial<Record<StepId, HTMLDetailsElement | null>>>({});
+  const stepRef = (n: StepId) => (el: HTMLDetailsElement | null) => {
+    steps.current[n] = el;
+  };
+  const expand = (n: StepId) => {
+    const el = steps.current[n];
+    if (el) el.open = true;
+  };
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        prefKey,
-        JSON.stringify({ project, client: employer, splitMethod, pre, bw }),
-      );
-    } catch {
-      tell("Project context could not be saved.");
-    }
-  }, [prefKey, project, employer, splitMethod, pre, bw]);
+    if (sheets.loading) expand(1);
+  }, [sheets.loading]);
+  const projectDocs =
+    (supporting?.specifications.length ?? 0) +
+    (supporting?.drawings.length ?? 0);
+  useEffect(() => {
+    if (!sowProject.supportingError && projectDocs > 0) expand(2);
+  }, [projectDocs, sowProject.supportingError]);
+
+  // Project name and client come from GET /sow/find; the client stays blank without one, as before.
   const apiProject = sowProject.project;
   useEffect(() => {
-    if (apiProject?.projectName) setProject(apiProject.projectName);
-    if (apiProject?.client) setEmployer(apiProject.client);
-  }, [apiProject]);
-  async function convertSource(format: "Excel" | "CSV") {
-    if (!source || busy) return;
-    setBusy(true);
+    if (!apiProject) return;
+    setProject(apiProject.projectName || title);
+    setEmployer(apiProject.client || "");
+  }, [apiProject, title]);
+
+  /** Old "Convert to Excel / CSV": reads the uploaded PDF and saves a CSV. */
+  async function convertSource() {
+    if (!source || converting) return;
+    setConverting(true);
+    setConvertStatus(null);
     try {
-      const items = await parseSchedule(source, method, true, true);
-      const table = toTable(items),
-        name = display(source) + " - Converted schedule";
-      if (format === "Excel") downloadReport(name, table);
-      else {
-        const escape = (cell: string | number) => {
-          const value = String(cell),
-            safe =
-              /^\s*[=+@-]/.test(value) && !/^[-+]?\d+(\.\d+)?$/.test(value)
-                ? "'" + value
-                : value;
-          return '"' + safe.replace(/"/g, '""') + '"';
-        };
-        const blob = new Blob(
-          [
-            "\uFEFF",
-            table.map((row) => row.map(escape).join(",")).join("\r\n"),
-          ],
-          { type: "text/csv;charset=utf-8" },
-        );
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = name + ".csv";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      }
-      tell(items.length + " rows exported to " + format + ".");
+      const items = await parseSchedule(source, methods[0], true, true);
+      const lines = [
+        "Ref,Section,Description,Qty,Unit",
+        ...items.map((r) =>
+          [r.sourceRef || r.ref, r.section || "", r.description, r.qty, r.unit]
+            .map((v) => csvCell(String(v ?? "")))
+            .join(","),
+        ),
+      ];
+      const url = URL.createObjectURL(
+        new Blob(["﻿", lines.join("\r\n")], {
+          type: "text/csv;charset=utf-8",
+        }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = source.name.replace(/\.[^.]+$/, "") + "_converted.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setConvertStatus({
+        ok: true,
+        text: "Downloaded as CSV — open in Excel to save as .xlsx",
+      });
     } catch (e) {
-      tell(e instanceof Error ? e.message : "Could not convert the schedule.");
+      setConvertStatus({
+        ok: false,
+        text:
+          e instanceof Error && e.message
+            ? e.message
+            : "Could not convert the schedule.",
+      });
     } finally {
-      setBusy(false);
+      setConverting(false);
     }
   }
   /** Adds uploaded specifications or drawings, with the old screen's file rules. */
@@ -233,11 +306,7 @@ export default function ScheduleWorkspace({
     const allowed = kind === "dwg" ? /\.pdf$/i : /\.(pdf|docx)$/i;
     const accepted = incoming.filter((f) => allowed.test(f.name));
     const rejected = incoming.filter((f) => !allowed.test(f.name));
-    const set = kind === "dwg" ? setDrawings : setSpecs;
-    set((old) => [
-      ...old.filter((f) => !accepted.some((x) => path(x) === path(f))),
-      ...accepted,
-    ]);
+    (kind === "dwg" ? setDrawings : setSpecs)((old) => [...old, ...accepted]);
     if (!rejected.length) return setUploadError("");
     const names =
       rejected
@@ -254,18 +323,23 @@ export default function ScheduleWorkspace({
           : "Specification sections accept PDF and Word (.docx) files only."),
     );
   }
+  function showRunError(message: string) {
+    setRunError(message);
+    expand(1);
+  }
   async function runSplit() {
+    if (processing) return;
     if (!splitSource)
-      return setRunError(
+      return showRunError(
         "Please select a schedule from EMS or upload a document in Step 1.",
       );
     if (sheets.loading)
-      return setRunError("Sheets are still loading. Please wait.");
-    if (sheets.error) return setRunError(sheets.error);
+      return showRunError("Sheets are still loading. Please wait.");
+    if (sheets.error) return showRunError(sheets.error);
     if (!sheets.sheets.length)
-      return setRunError("No sheets were found for this file.");
+      return showRunError("No sheets were found for this file.");
     if (!sheets.selected.length)
-      return setRunError("Select at least one sheet.");
+      return showRunError("Select at least one sheet.");
     setRunError("");
     runAbort.current?.abort();
     const controller = new AbortController();
@@ -298,7 +372,7 @@ export default function ScheduleWorkspace({
       // As before, a failed run leaves the empty screen and the reason by the button.
       setSplitOverride(null);
       setSplitRun(null);
-      setRunError(
+      showRunError(
         sowErrorMessage(err, "Trade split failed. Please try again."),
       );
     }
@@ -320,13 +394,19 @@ export default function ScheduleWorkspace({
     setRevisionError("");
     setRevision(file);
   }
+  /** Old resetSplit: clears the upload, supporting uploads, template and revised file; keeps the options and EMS pick. */
   function newSplit() {
     workbook.clearTemplate();
     setRevision(undefined);
     setRevisionError("");
     setSource(undefined);
+    setConvertStatus(null);
+    setSpecs([]);
+    setDrawings([]);
+    setUploadError("");
     setSplitOverride(null);
     setRunError("");
+    expand(1);
   }
   function selectSource(f?: File) {
     if (!f) return;
@@ -342,10 +422,24 @@ export default function ScheduleWorkspace({
     }
     setFileError("");
     setRunError("");
+    setEmsNotice("");
+    setConvertStatus(null);
     setSource(f);
     setEmsIndex(-1);
-    tell("");
+    expand(1);
   }
+  /** Old "change" on the file pill: back to the EMS list and the drop zone. */
+  function clearSource() {
+    setSource(undefined);
+    setConvertStatus(null);
+    setRunError("");
+    expand(1);
+  }
+  const step1Hint = source
+    ? shortName(source.name)
+    : emsFile
+      ? shortName(emsFile.fileName)
+      : undefined;
   return (
     <section ref={workspace} className="sow-module">
       <header className="sow-appbar">
@@ -381,78 +475,131 @@ export default function ScheduleWorkspace({
             number={1}
             title="Schedule of Works"
             open
-            hint={source || emsFile ? "Loaded" : undefined}
+            hint={step1Hint}
+            stepRef={stepRef(1)}
           >
-            {(source || emsFile) && (
-              <div className="sow-loaded">
-                <FileSpreadsheet size={18} />
-                <span>
-                  <strong>
-                    {source ? "Uploaded schedule" : "Loaded from project"}
-                  </strong>
-                  {source ? (
-                    <small title={path(source)}>{display(source)}</small>
+            {source ? (
+              <>
+                <div className="sow-file-pill">
+                  <FileText size={16} />
+                  <strong title={path(source)}>{display(source)}</strong>
+                  <small>{fileMeta(source)}</small>
+                  <button type="button" onClick={clearSource}>
+                    change
+                  </button>
+                </div>
+                {/* As in the old screen, converting is offered for an uploaded PDF only. */}
+                {/\.pdf$/i.test(source.name) && (
+                  <div className="sow-convert-box">
+                    <button
+                      type="button"
+                      className="sow-convert"
+                      disabled={converting}
+                      onClick={() => void convertSource()}
+                    >
+                      {converting ? (
+                        <>
+                          <LoaderCircle
+                            size={14}
+                            className="animate-spin"
+                            aria-hidden="true"
+                          />{" "}
+                          Converting...
+                        </>
+                      ) : (
+                        <>
+                          <ArrowDownUp size={14} /> Convert to Excel / CSV
+                        </>
+                      )}
+                    </button>
+                    {convertStatus && (
+                      <small
+                        role={convertStatus.ok ? "status" : "alert"}
+                        className={
+                          "sow-convert-status " +
+                          (convertStatus.ok ? "ok" : "error")
+                        }
+                      >
+                        {convertStatus.ok ? (
+                          <CircleCheck size={13} />
+                        ) : (
+                          <CircleX size={13} />
+                        )}
+                        {convertStatus.text}
+                      </small>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="sow-ems-notice">
+                  <span>
+                    <Globe size={14} /> Loaded from EMS
+                  </span>
+                  {!sowProject.project ? (
+                    <small>Loading schedules from EMS…</small>
+                  ) : !projectFiles.length ? (
+                    <small>
+                      No schedule loaded yet — upload below or open from EMS
+                    </small>
                   ) : (
-                    <small title={emsFile?.fileName}>{emsFile?.fileName}</small>
+                    <div
+                      className="sow-ems-files"
+                      role="group"
+                      aria-label="Schedules from EMS"
+                    >
+                      {projectFiles.map((f, i) => (
+                        <label key={i} title={f.fileName}>
+                          <input
+                            type="checkbox"
+                            checked={i === emsIndex}
+                            onChange={(e) => {
+                              // One schedule at a time; unticking clears it.
+                              setEmsIndex(
+                                e.target.checked
+                                  ? i
+                                  : i === emsIndex
+                                    ? -1
+                                    : emsIndex,
+                              );
+                              setRunError("");
+                            }}
+                          />
+                          <span>{f.fileName}</span>
+                        </label>
+                      ))}
+                    </div>
                   )}
-                </span>
-              </div>
+                </div>
+                <DropZone
+                  label="Upload schedule of works"
+                  hint="PDF · Excel · Word"
+                  icon={<Upload size={19} />}
+                  accept={sowScheduleAccept}
+                  inputLabel="Upload schedule"
+                  onFiles={(files) => selectSource(files[0])}
+                />
+                <p className="sow-ems-link">
+                  or load from{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEmsNotice(
+                        "Opens the EMS document browser to select a loaded schedule",
+                      )
+                    }
+                  >
+                    EMS document browser ↗
+                  </button>
+                </p>
+                {emsNotice && (
+                  <small role="status" className="sow-ems-message">
+                    {emsNotice}
+                  </small>
+                )}
+              </>
             )}
-            <label className="sow-file-select">
-              <span>
-                <FolderOpen size={14} /> Project documents
-              </span>
-              <select
-                value={source ? "" : String(emsIndex)}
-                disabled={!projectFiles.length}
-                onChange={(e) => {
-                  const index = Number(e.target.value);
-                  setEmsIndex(index);
-                  if (index >= 0) setSource(undefined);
-                  setFileError("");
-                  setRunError("");
-                  tell("");
-                }}
-              >
-                <option value="-1">
-                  {!sowProject.project
-                    ? "Loading project schedules…"
-                    : projectFiles.length
-                      ? "Select a project document"
-                      : "No schedule in this project yet"}
-                </option>
-                {projectFiles.map((f, i) => (
-                  <option key={i} value={i}>
-                    {f.fileName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label
-              className="sow-drop"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                selectSource(e.dataTransfer.files[0]);
-              }}
-            >
-              <Upload size={19} />
-              <span>
-                <strong>
-                  {source ? "Replace schedule" : "Upload schedule of works"}
-                </strong>
-                <small>PDF · Excel · Word</small>
-              </span>
-              <input
-                aria-label="Upload schedule"
-                type="file"
-                accept={sowScheduleAccept}
-                onChange={(e) => {
-                  selectSource(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
             {fileError && (
               <small role="alert" className="sow-error sow-field-error">
                 {fileError}
@@ -460,49 +607,34 @@ export default function ScheduleWorkspace({
             )}
             <SheetPicker
               sheets={sheets}
+              onOpen={() => expand(1)}
               onChange={(selected) => {
                 sheets.setSelected(selected);
                 setRunError("");
               }}
             />
-            {/* As in the old screen, converting is offered for an uploaded PDF only. */}
-            {source && /\.pdf$/i.test(source.name) && (
-              <div className="sow-actions">
-                {(["Excel", "CSV"] as const).map((format) => (
-                  <button
-                    key={format}
-                    className="sow-convert"
-                    disabled={busy}
-                    onClick={() => void convertSource(format)}
-                  >
-                    <Download size={14} /> Convert to {format}
-                  </button>
-                ))}
-              </div>
-            )}
-            {message && (
-              <small role="status" className="sow-run-hint">
-                {message}
-              </small>
-            )}
           </Step>
           <Step
             number={2}
             title="Specification & Drawings"
-            open={supportingCount > 0}
+            stepRef={stepRef(2)}
             hint={
               !supporting && !supportingCount
                 ? "Loading…"
                 : supportingCount
                   ? supportingCount +
                     (supportingCount === 1 ? " file" : " files")
-                  : "Optional"
+                  : "optional"
             }
           >
-            <div className="sow-project-docs">
+            <p className="sow-ems-note">
+              <Globe size={13} />
               <span>
-                <FolderOpen size={14} /> From this project
+                <strong>EMS:</strong> Spec &amp; drawings are loaded
+                automatically when available in the project
               </span>
+            </p>
+            <div className="sow-project-docs">
               <div>
                 {(["Specifications", "Drawings"] as const).map((kind) => (
                   <button
@@ -527,42 +659,13 @@ export default function ScheduleWorkspace({
                 )
               )}
             </div>
-            <label>
-              Upload specifications
-              <input
-                type="file"
-                multiple
-                accept=".pdf,.docx"
-                onChange={(e) => {
-                  addSupporting(e.target.files, "spec");
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            <label>
-              Upload drawing schedules
-              <input
-                type="file"
-                multiple
-                accept=".pdf"
-                onChange={(e) => {
-                  addSupporting(e.target.files, "dwg");
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            {uploadError && (
-              <small role="alert" className="sow-error sow-field-error">
-                {uploadError}
-              </small>
-            )}
             {extra.length > 0 && (
               <ul className="sow-upload-list" aria-label="Uploaded files">
                 {[
-                  ...specs.map((f) => ["spec", f] as const),
-                  ...drawings.map((f) => ["dwg", f] as const),
-                ].map(([kind, f]) => (
-                  <li key={kind + path(f)}>
+                  ...specs.map((f, i) => ["spec", f, i] as const),
+                  ...drawings.map((f, i) => ["dwg", f, i] as const),
+                ].map(([kind, f, i]) => (
+                  <li key={kind + i}>
                     <b className={kind}>
                       {kind === "dwg" ? "Drawing" : "Spec"}
                     </b>
@@ -572,7 +675,7 @@ export default function ScheduleWorkspace({
                       aria-label={"Remove " + display(f)}
                       onClick={() =>
                         (kind === "dwg" ? setDrawings : setSpecs)((old) =>
-                          old.filter((x) => x !== f),
+                          old.filter((_, n) => n !== i),
                         )
                       }
                     >
@@ -582,10 +685,33 @@ export default function ScheduleWorkspace({
                 ))}
               </ul>
             )}
+            <DropZone
+              label="+ Specification sections"
+              hint="PDF, DOCX — multiple OK"
+              icon={<FileText size={17} />}
+              accept=".pdf,.docx"
+              multiple
+              inputLabel="Upload specifications"
+              onFiles={(files) => addSupporting(files, "spec")}
+            />
+            <DropZone
+              label="+ Drawing schedules"
+              hint="PDF — multiple OK"
+              icon={<PencilRuler size={17} />}
+              accept=".pdf"
+              multiple
+              inputLabel="Upload drawing schedules"
+              onFiles={(files) => addSupporting(files, "dwg")}
+            />
+            {uploadError && (
+              <small role="alert" className="sow-error sow-field-error">
+                {uploadError}
+              </small>
+            )}
           </Step>
-          <Step number={3} title="Project Context">
+          <Step number={3} title="Project Context" stepRef={stepRef(3)}>
             <label>
-              Project name
+              Project Name
               <input
                 value={project}
                 onChange={(e) => setProject(e.target.value)}
@@ -599,7 +725,7 @@ export default function ScheduleWorkspace({
               />
             </label>
           </Step>
-          <Step number={4} title="Trade Split Options">
+          <Step number={4} title="Trade Split Options" stepRef={stepRef(4)}>
             <label>
               Identify trades by
               <select
@@ -621,7 +747,7 @@ export default function ScheduleWorkspace({
                 checked={pre}
                 onChange={(e) => setPre(e.target.checked)}
               />
-              Include preliminaries
+              Include preliminaries section
             </label>
             <label>
               <input
@@ -629,27 +755,36 @@ export default function ScheduleWorkspace({
                 checked={bw}
                 onChange={(e) => setBw(e.target.checked)}
               />
-              Include builder’s work
+              Include builder&apos;s work items
             </label>
           </Step>
-          <Step number={5} title="Compare Revised Schedule">
+          <Step
+            number={5}
+            title="Compare Revised Schedule"
+            hint="optional"
+            stepRef={stepRef(5)}
+          >
             <p className="sow-manual">
               Upload a revised schedule issued without tracked changes. AI will
               compare it against the current schedule, highlight new, amended
               and deleted items, and automatically update the trade documents.
             </p>
-            <label>
-              Revised schedule
-              <input
-                type="file"
-                accept=".pdf,.xlsx,.xls,.xlsm,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) pickRevision(file);
-                }}
-              />
-            </label>
+            <DropZone
+              label="Upload revised schedule"
+              hint="PDF · Excel"
+              icon={<RefreshCw size={17} />}
+              accept=".pdf,.xlsx,.xls,.xlsm,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              inputLabel="Revised schedule"
+              onFiles={(files) => {
+                if (!files.length) return;
+                if (files.length > 1)
+                  return pickRevision(
+                    revision,
+                    "Please drop only one revised schedule file.",
+                  );
+                pickRevision(files[0]);
+              }}
+            />
             {revision && (
               <small className="sow-rev-chosen">
                 <FileSpreadsheet size={13} /> {revision.name}
@@ -664,22 +799,29 @@ export default function ScheduleWorkspace({
           <div className="sow-run">
             <button
               className="sow-primary"
-              disabled={!splitSource || Boolean(splitRun)}
+              disabled={processing}
               onClick={() => void runSplit()}
             >
-              <Scissors size={16} />
-              {splitRun ? "Processing…" : "Run trade split"}
+              {processing ? (
+                "Running AI Trade Split…"
+              ) : (
+                <>
+                  <Sparkles size={16} /> Run AI Trade Split
+                </>
+              )}
             </button>
-            {splitRun ? (
+            {processing ? (
               <small className="sow-run-hint">
                 This may take around 2 minutes — please keep this page open.
               </small>
+            ) : runError ? (
+              <small role="alert" className="sow-error sow-run-hint">
+                {runError}
+              </small>
             ) : (
-              runError && (
-                <small role="alert" className="sow-error sow-run-hint">
-                  {runError}
-                </small>
-              )
+              <small className="sow-run-hint">
+                AI reads the schedule and identifies trade packages
+              </small>
             )}
           </div>
         </aside>
@@ -691,7 +833,7 @@ export default function ScheduleWorkspace({
               speed="slow"
               finished={splitRun.finished}
             />
-          ) : saved.phase !== "ready" && splitOverride === undefined ? (
+          ) : loadingSaved ? (
             <SplitProgress
               key="saved"
               label="Loading saved trade split…"

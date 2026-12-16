@@ -6,9 +6,12 @@ import type { SowSheets } from "./useSowSheets";
 export function SheetPicker({
   sheets,
   onChange,
+  onOpen,
 }: {
   sheets: SowSheets;
   onChange: (selected: number[]) => void;
+  /** Called when the menu opens; the old screen opened Step 1 then. */
+  onOpen?: () => void;
 }) {
   // Open only for the list it was opened on, so a new file's sheets start closed, as before.
   const [openFor, setOpenFor] = useState<SowSheetOption[] | null>(null);
@@ -41,14 +44,20 @@ export function SheetPicker({
   return (
     <div className="sow-sheet-picker" ref={box}>
       <span>
-        <Layers size={14} /> Sheets
+        <Layers size={14} /> Sheets{" "}
+        <b className="sow-required" aria-hidden="true">
+          *
+        </b>
       </span>
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
         disabled={loading || !list.length}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
       >
         <span>{label}</span>
         <ChevronDown size={14} />
