@@ -18,6 +18,7 @@ export function MatchOverlay({
   result,
   removable,
   onRemove,
+  saved,
   variant = "autoCount",
 }: {
   page: number;
@@ -27,23 +28,34 @@ export function MatchOverlay({
   /** The × answers clicks (Select and Auto Count tools, not while busy). */
   removable: boolean;
   onRemove: (id: string | number) => void;
+  /**
+   * A saved item drawn with the live layers: "plain" without its region or
+   * ×, "picked" (tapped in Saved items) with its region, highlighted.
+   */
+  saved?: "plain" | "picked";
   /** Doors are teal with a green region, like the live app. */
   variant?: "autoCount" | "doorFinder";
 }) {
   // A new box shows in place of the last run's box on its page.
   const box =
-    roi?.pageNumber === page
-      ? roi.roi
-      : result?.pageNumber === page &&
-          result.roi.width > 0 &&
-          result.roi.height > 0
-        ? result.roi
-        : null;
+    saved === "plain"
+      ? null
+      : roi?.pageNumber === page
+        ? roi.roi
+        : result?.pageNumber === page &&
+            result.roi.width > 0 &&
+            result.roi.height > 0
+          ? result.roi
+          : null;
   const matches = result?.pageNumber === page ? result.matches : [];
   if (!box && !matches.length) return null;
   const px = k > 0 ? 1 / k : 1;
   return (
-    <g className="to-matches" data-variant={variant}>
+    <g
+      className="to-matches"
+      data-variant={variant}
+      data-emphasis={saved === "picked" || undefined}
+    >
       {box && (
         <rect
           className="to-roi"
@@ -74,7 +86,7 @@ export function MatchOverlay({
         return (
           <g key={`${i}:${m.id ?? ""}`}>
             <rect className="to-match" x={x} y={y} width={w} height={h} />
-            {hasId && (
+            {hasId && !saved && (
               <g
                 className="to-remove"
                 role={removable ? "button" : undefined}

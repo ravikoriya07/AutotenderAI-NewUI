@@ -29,6 +29,7 @@ export function RoomOverlay({
   result,
   removable,
   onRemove,
+  saved,
 }: {
   page: number;
   k: number;
@@ -36,21 +37,28 @@ export function RoomOverlay({
   result: RoomResult | null;
   removable: boolean;
   onRemove: (id: string | number) => void;
+  /**
+   * A saved item drawn with the live layers: "plain" without its region or
+   * ×, "picked" (tapped in Saved items) with its region, highlighted.
+   */
+  saved?: "plain" | "picked";
 }) {
   const box =
-    roi?.pageNumber === page
-      ? roi.roi
-      : result?.pageNumber === page &&
-          result.roi.width > 0 &&
-          result.roi.height > 0
-        ? result.roi
-        : null;
+    saved === "plain"
+      ? null
+      : roi?.pageNumber === page
+        ? roi.roi
+        : result?.pageNumber === page &&
+            result.roi.width > 0 &&
+            result.roi.height > 0
+          ? result.roi
+          : null;
   const rooms =
     result?.pageNumber === page ? roomPolygons(result.response) : [];
   if (!box && !rooms.length) return null;
   const px = k > 0 ? 1 / k : 1;
   return (
-    <g className="to-rooms">
+    <g className="to-rooms" data-emphasis={saved === "picked" || undefined}>
       {box && (
         <rect
           className="to-roi to-roi-room"
@@ -97,7 +105,7 @@ export function RoomOverlay({
             >
               {label}
             </text>
-            {hasId && (
+            {hasId && !saved && (
               <g
                 className="to-remove"
                 role={removable ? "button" : undefined}

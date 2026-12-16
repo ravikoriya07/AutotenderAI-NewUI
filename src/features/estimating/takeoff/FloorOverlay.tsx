@@ -17,11 +17,14 @@ export function FloorOverlay({
   k,
   extractions,
   seed,
+  picked,
 }: {
   page: number;
   k: number;
   extractions: FloorExtraction[];
   seed: FloorSeed | null;
+  /** A saved item tapped in Saved items: highlighted. */
+  picked?: boolean;
 }) {
   const regions = extractions.filter((e) => e.pageNumber === page);
   const seeds = regions.map((e) => e.seedBackend);
@@ -29,7 +32,7 @@ export function FloorOverlay({
   if (!seeds.length) return null;
   const px = k > 0 ? 1 / k : 1;
   return (
-    <g className="to-floor">
+    <g className="to-floor" data-emphasis={picked || undefined}>
       {regions.map((e) => {
         const s = e.seedBackend;
         const outline =

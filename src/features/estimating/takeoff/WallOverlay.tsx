@@ -19,6 +19,7 @@ export function WallOverlay({
   result,
   removable,
   onRemove,
+  saved,
 }: {
   page: number;
   k: number;
@@ -26,15 +27,22 @@ export function WallOverlay({
   result: WallResult | null;
   removable: boolean;
   onRemove: (id: string | number) => void;
+  /**
+   * A saved item drawn with the live layers: "plain" without its region or
+   * ×, "picked" (tapped in Saved items) with its region, highlighted.
+   */
+  saved?: "plain" | "picked";
 }) {
   const box =
-    roi?.pageNumber === page
-      ? roi.roi
-      : result?.pageNumber === page &&
-          result.roi.width > 0 &&
-          result.roi.height > 0
-        ? result.roi
-        : null;
+    saved === "plain"
+      ? null
+      : roi?.pageNumber === page
+        ? roi.roi
+        : result?.pageNumber === page &&
+            result.roi.width > 0 &&
+            result.roi.height > 0
+          ? result.roi
+          : null;
   const lines =
     result?.pageNumber === page
       ? wallSegments(result.response, result.roi)
@@ -42,7 +50,7 @@ export function WallOverlay({
   if (!box && !lines.length) return null;
   const px = k > 0 ? 1 / k : 1;
   return (
-    <g className="to-walls">
+    <g className="to-walls" data-emphasis={saved === "picked" || undefined}>
       {box && (
         <rect
           className="to-roi to-roi-wall"
@@ -89,7 +97,7 @@ export function WallOverlay({
                 {label}
               </text>
             </g>
-            {hasId && (
+            {hasId && !saved && (
               <g
                 className="to-remove"
                 role={removable ? "button" : undefined}

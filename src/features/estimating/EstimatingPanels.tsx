@@ -236,13 +236,8 @@ export function EstimatingPanels({
         key={id}
         id={id}
         projectName={title}
-        work={work}
-        onExport={exportQuantities}
         onBack={onBack}
-      >
-        {manualMeasurement}
-        {feedback && <p role="status">{feedback}</p>}
-      </QuantityTakeoffWorkspace>
+      />
     );
   return (
     <section

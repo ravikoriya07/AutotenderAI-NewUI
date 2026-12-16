@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
-  Download,
   FileText,
   FolderClosed,
   Loader2,
@@ -18,7 +17,6 @@ import {
   takeoffTreeErrorMessage,
   type DrawingNode,
 } from "@/services/takeoffService";
-import { saveWork, type Trace, type Work } from "./work";
 import { TakeoffCanvas } from "./takeoff/TakeoffCanvas";
 import { TakeoffToolbar, type TakeoffTool } from "./takeoff/TakeoffToolbar";
 import { MatchOverlay } from "./takeoff/MatchOverlay";
@@ -48,15 +46,15 @@ import { useFloorArea } from "./takeoff/useFloorArea";
 import { useFacade } from "./takeoff/useFacade";
 import { FacadeOverlay } from "./takeoff/FacadeOverlay";
 import { FloorOverlay } from "./takeoff/FloorOverlay";
+import { SavedOverlay } from "./takeoff/SavedOverlay";
+import { SaveObjectForm, SavedList } from "./takeoff/SavedItems";
+import { useSavedItems, type SavedDraft } from "./takeoff/useSavedItems";
 import "./takeoff.css";
 
 type Props = {
-  children: React.ReactNode;
   onBack: () => void;
   id: string;
   projectName: string;
-  work: Work;
-  onExport: () => void;
 };
 type PdfPhase = "idle" | "loading" | "ready" | "error";
 type Prompt = Parameters<Confirm>[0] & { resolve: (ok: boolean) => void };
@@ -96,22 +94,14 @@ function filterTree(nodes: DrawingNode[], query: string): DrawingNode[] {
   });
 }
 
-export function QuantityTakeoffWorkspace({
-  id,
-  projectName,
-  work,
-  onExport,
-  onBack,
-  children,
-}: Props) {
+export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
   const [tree, setTree] = useState<DrawingNode[]>([]),
     [loading, setLoading] = useState(true),
     [treeError, setTreeError] = useState("");
   const [selected, choose] = useState(pathFromUrl);
   const [pdf, setPdf] = useState<File>(),
     [pdfPhase, setPdfPhase] = useState<PdfPhase>("idle");
-  const [message, tell] = useState(""),
-    [query, search] = useState("");
+  const [query, search] = useState("");
   // The live app starts on Select and keeps the tool when another drawing opens.
   const [tool, setTool] = useState<TakeoffTool>("pointer");
   // Which tool's options the right panel shows, and which analysis ran last.
@@ -143,10 +133,18 @@ export function QuantityTakeoffWorkspace({
     (p) => new Promise((resolve) => setPrompt({ ...p, resolve })),
     [],
   );
-  const showResult = useCallback((scroll: boolean) => {
-    setResultVisible(true);
-    if (scroll) setResultStamp((n) => n + 1);
-  }, []);
+  const savedItems = useSavedItems({ jobId: id, path: selected, notify });
+  const { resetForm, unpick } = savedItems;
+  // A fresh result: the card shows, the save form starts empty and no saved
+  // item stays picked (live app).
+  const showResult = useCallback(
+    (scroll: boolean) => {
+      setResultVisible(true);
+      if (scroll) setResultStamp((n) => n + 1);
+      resetForm();
+    },
+    [resetForm],
+  );
   // Opening a drawing: the last analysis and its result card come back from
   // this session, like the live app.
   useEffect(() => {
@@ -269,7 +267,6 @@ export function QuantityTakeoffWorkspace({
   const files = useMemo(() => drawingFiles(tree), [tree]);
   const file = pdfPhase === "ready" ? pdf : undefined;
   const [sidebar, setSidebar] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
   const busy =
     ac.loading ||
     ac.searching ||
@@ -283,13 +280,9 @@ export function QuantityTakeoffWorkspace({
   function openPanel(mode?: PanelMode) {
     if (mode) setLastTool(mode);
     setSaved(true);
-    setConfirmClear(false);
     if (narrow()) setSidebar(false);
   }
-  const closePanel = useCallback(() => {
-    setSaved(false);
-    setConfirmClear(false);
-  }, []);
+  const closePanel = useCallback(() => setSaved(false), []);
   // Esc closes the right panel, like the live app.
   useEffect(() => {
     if (!saved || prompt) return;
@@ -344,12 +337,14 @@ export function QuantityTakeoffWorkspace({
         setRoi(roi);
         setLastTool(mode);
       }
+      // Drawing again leaves the picked saved item, so the new box shows.
+      unpick();
       setSaved(true);
-      setConfirmClear(false);
       if (narrow()) setSidebar(false);
     },
     [
       tool,
+      unpick,
       setRoi,
       setDoorRoi,
       setWallRoi,
@@ -365,13 +360,28 @@ export function QuantityTakeoffWorkspace({
     (pageNumber: number, point: { x: number; y: number }) => {
       setFloorSeed({ pageNumber, ...point });
       setLastTool("floorArea");
+      unpick();
       setSaved(true);
-      setConfirmClear(false);
       if (narrow()) setSidebar(false);
     },
-    [setFloorSeed, setLastTool],
+    [setFloorSeed, setLastTool, unpick],
   );
-  function clearAnalysis() {
+  /**
+   * Clear / Clear all: every analysis of the drawing and, like the live app,
+   * its saved items. Saved items are asked about first (the live app did not).
+   */
+  async function clearAnalysis() {
+    const n = savedItems.items.length;
+    if (
+      n &&
+      !(await confirm({
+        title: "Clear everything?",
+        text: `This also removes ${n} saved item${n === 1 ? "" : "s"} for this drawing.`,
+        confirmText: "Clear",
+      }))
+    )
+      return;
+    savedItems.clear();
     ac.clear();
     doors.clear();
     walls.clear();
@@ -401,59 +411,68 @@ export function QuantityTakeoffWorkspace({
   const facadeRemovable = (tool === "pointer" || tool === "facade") && !busy;
   const { roi: facadeRoi, result: facadeResult, remove: removeWindow } = facade;
   const { extractions: floorExtractions, seed: floorSeed } = floor;
+  const { items: savedList, picked } = savedItems;
   const overlay = useCallback(
     (page: number, k: number) => (
       <>
-        <MatchOverlay
-          page={page}
-          k={k}
-          roi={roi}
-          result={result}
-          removable={removable}
-          onRemove={remove}
-        />
-        <MatchOverlay
-          variant="doorFinder"
-          page={page}
-          k={k}
-          roi={doorRoi}
-          result={doorResult}
-          removable={doorRemovable}
-          onRemove={removeDoor}
-        />
-        <FacadeOverlay
-          page={page}
-          k={k}
-          roi={facadeRoi}
-          result={facadeResult}
-          removable={facadeRemovable}
-          onRemove={removeWindow}
-        />
-        <WallOverlay
-          page={page}
-          k={k}
-          roi={wallRoi}
-          result={wallResult}
-          removable={wallRemovable}
-          onRemove={removeWall}
-        />
-        <FloorOverlay
-          page={page}
-          k={k}
-          extractions={floorExtractions}
-          seed={floorSeed}
-        />
-        <RoomOverlay
-          page={page}
-          k={k}
-          roi={roomRoi}
-          result={roomResult}
-          removable={roomRemovable}
-          onRemove={removeRoom}
-        />
+        <SavedOverlay page={page} k={k} items={savedList} picked={picked} />
+        {/* While a saved item is picked, only saved items show (live app). */}
+        {!picked && (
+          <>
+            <MatchOverlay
+              page={page}
+              k={k}
+              roi={roi}
+              result={result}
+              removable={removable}
+              onRemove={remove}
+            />
+            <MatchOverlay
+              variant="doorFinder"
+              page={page}
+              k={k}
+              roi={doorRoi}
+              result={doorResult}
+              removable={doorRemovable}
+              onRemove={removeDoor}
+            />
+            <FacadeOverlay
+              page={page}
+              k={k}
+              roi={facadeRoi}
+              result={facadeResult}
+              removable={facadeRemovable}
+              onRemove={removeWindow}
+            />
+            <WallOverlay
+              page={page}
+              k={k}
+              roi={wallRoi}
+              result={wallResult}
+              removable={wallRemovable}
+              onRemove={removeWall}
+            />
+            <FloorOverlay
+              page={page}
+              k={k}
+              extractions={floorExtractions}
+              seed={floorSeed}
+            />
+            <RoomOverlay
+              page={page}
+              k={k}
+              roi={roomRoi}
+              result={roomResult}
+              removable={roomRemovable}
+              onRemove={removeRoom}
+            />
+          </>
+        )}
       </>
     ),
     [
+      savedList,
+      picked,
       roi,
       result,
       removable,
@@ -546,7 +565,8 @@ export function QuantityTakeoffWorkspace({
       floor.seed ||
       floor.extractions.length ||
       facade.roi ||
-      facade.result
+      facade.result ||
+      savedItems.items.length
     );
   // The result card shows the count of whichever analysis ran last.
   const resultCount =
@@ -555,30 +575,85 @@ export function QuantityTakeoffWorkspace({
       : lastKind === "autoCount" || lastKind === "searchText"
         ? ac.count
         : null;
+  // What "Save this object" stores for the last analysis (live app rules).
+  const saveDraft = ((): SavedDraft | null => {
+    switch (lastKind) {
+      case "wallFinder": {
+        const r = walls.result;
+        return r
+          ? {
+              count: walls.totalWalls,
+              analysisKind: "walls",
+              totalWallLengthM: r.response.total_length_m ?? 0,
+              canvasSnapshot: r,
+            }
+          : null;
+      }
+      case "roomFinder": {
+        const r = rooms.result;
+        const area = r?.response.total_area_m2 ?? 0;
+        return r
+          ? {
+              count: rooms.roomsFound,
+              analysisKind: "rooms",
+              totalAreaM2: Number.isFinite(area) ? area : 0,
+              canvasSnapshot: r,
+            }
+          : null;
+      }
+      case "floorArea":
+        return floor.extractions.length
+          ? {
+              count: floor.extractions.length,
+              analysisKind: "floor",
+              totalAreaM2: floor.extractions.reduce(
+                (n, e) => n + (Number.isFinite(e.areaM2) ? e.areaM2 : 0),
+                0,
+              ),
+              canvasSnapshot: { extractions: floor.extractions },
+            }
+          : null;
+      case "facade":
+        return facade.result
+          ? {
+              count: facade.windowsFound,
+              analysisKind: "facade",
+              canvasSnapshot: facade.result,
+            }
+          : null;
+      default: {
+        // A count: Auto Count, Search Text or Doors.
+        const r = lastKind === "doorFinder" ? doors.result : ac.result;
+        return r
+          ? { count: resultCount ?? r.matches.length, canvasSnapshot: r }
+          : null;
+      }
+    }
+  })();
+  function saveResult() {
+    savedItems.save(
+      saveDraft,
+      lastKind === "floorArea"
+        ? "Nothing to save. Run Calculate Area first."
+        : lastKind === "facade"
+          ? "Nothing to save. Run Analyze Facade first."
+          : "Nothing to save. Run Analyze first.",
+    );
+  }
+  const savedListPanel = (
+    <SavedList
+      items={savedItems.items}
+      selected={savedItems.picked}
+      onSelect={savedItems.pick}
+      expanded={savedItems.expanded}
+      onExpand={savedItems.toggleExpanded}
+      onExport={savedItems.exportAll}
+    />
+  );
   function selectFile(path: string) {
     // Clicking the open drawing again closes it, like the live app.
     choose(path === selected ? "" : path);
-    tell("");
     if (window.innerWidth < 780) setSidebar(false);
-  }
-  function selectItem(trace: Trace) {
-    const [path] = JSON.parse(trace.sheet) as [string, number];
-    if (!files.some((f) => f.path === path)) {
-      tell("This drawing is unavailable in this project.");
-      return;
-    }
-    choose(path);
-    if (window.innerWidth < 780) setSaved(false);
-  }
-  function deleteTrace(traceId: string) {
-    try {
-      saveWork(id, (w) => ({
-        ...w,
-        quantities: w.quantities.filter((q) => q.trace?.id !== traceId),
-      }));
-    } catch {
-      tell("Could not remove the measurement.");
-    }
   }
   const visible = useMemo(() => filterTree(tree, query), [tree, query]);
   return (
@@ -616,7 +691,7 @@ export function QuantityTakeoffWorkspace({
           <SlidersHorizontal size={14} />
           {navigation ? (
             <>
-              Saved items <b>{work.quantities.length}</b>
+              Saved items <b>{savedList.length}</b>
             </>
           ) : (
             PANEL_META[lastTool].chip
@@ -641,9 +716,23 @@ export function QuantityTakeoffWorkspace({
             onPrimary={primary.run}
             primaryDisabled={primaryDisabled}
             primaryLoading={busy}
-            onClear={clearAnalysis}
+            onClear={() => void clearAnalysis()}
             clearDisabled={clearDisabled}
             resultStamp={resultStamp}
+            after={savedListPanel}
+            form={
+              resultVisible && (
+                <SaveObjectForm
+                  objectId={savedItems.objectId}
+                  objectName={savedItems.objectName}
+                  onObjectId={savedItems.setObjectId}
+                  onObjectName={savedItems.setObjectName}
+                  errors={savedItems.errors}
+                  onSave={saveResult}
+                  disabled={!saveDraft || busy}
+                />
+              )
+            }
             result={
               !resultVisible ? undefined : lastKind === "wallFinder" ? (
                 <div className="to-stats">
@@ -701,81 +790,32 @@ export function QuantityTakeoffWorkspace({
           </ToolPanel>
         )}
         {saved && navigation && (
-          <aside className="to-saved" aria-label="Saved items">
+          <aside
+            className="to-saved"
+            role="dialog"
+            aria-label="Saved items panel"
+          >
             <header>
               <strong>Saved items</strong>
-              <button aria-label="Close saved items" onClick={closePanel}>
+              <button
+                type="button"
+                aria-label="Close panel"
+                onClick={closePanel}
+              >
                 <X size={14} />
               </button>
             </header>
             <div className="to-drawer-actions">
-              <button disabled={!work.quantities.length} onClick={onExport}>
-                <Download size={13} /> Excel
-              </button>
               <button
-                disabled={!work.quantities.length}
-                onClick={() => setConfirmClear(true)}
+                type="button"
+                disabled={clearDisabled}
+                onClick={() => void clearAnalysis()}
               >
+                <Trash2 size={15} aria-hidden />
                 Clear all
               </button>
             </div>
-            {confirmClear && (
-              <div className="to-confirm">
-                <p>Remove all saved measurements in this project?</p>
-                <button
-                  onClick={() => {
-                    try {
-                      saveWork(id, (w) => ({ ...w, quantities: [] }));
-                      setConfirmClear(false);
-                    } catch {
-                      tell("Could not clear measurements.");
-                    }
-                  }}
-                >
-                  Remove all
-                </button>
-                <button onClick={() => setConfirmClear(false)}>Cancel</button>
-              </div>
-            )}
-            <div className="to-panel-title">
-              <h3>Saved items</h3>
-              <b>{work.quantities.length}</b>
-            </div>
-            {work.quantities.length ? (
-              <ul>
-                {work.quantities.map((q, i) => (
-                  <li key={q.trace?.id ?? i}>
-                    <button
-                      className="to-entry"
-                      disabled={!q.trace}
-                      onClick={() => q.trace && selectItem(q.trace)}
-                    >
-                      <strong>{q.item}</strong>
-                      <span>
-                        {q.quantity.toLocaleString("en-GB", {
-                          maximumFractionDigits: 3,
-                        })}{" "}
-                        {q.unit}
-                      </span>
-                      <small title={q.source}>
-                        {q.source.split("/").slice(-2).join("/")}
-                      </small>
-                    </button>
-                    {q.trace && (
-                      <button
-                        aria-label={"Remove " + q.item}
-                        onClick={() => deleteTrace(q.trace!.id)}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="to-no-items">No items saved yet.</p>
-            )}
-            <div className="to-manual">{children}</div>
+            {savedListPanel}
           </aside>
         )}
         <div className="to-main">
@@ -855,7 +895,7 @@ export function QuantityTakeoffWorkspace({
                 overlay={overlay}
                 onPoint={tool === "floorArea" && !busy ? onPoint : undefined}
                 onLine={
-                  tool === "wallFinder" && walls.result
+                  tool === "wallFinder" && walls.result && !picked
                     ? walls.drawLine
                     : undefined
                 }
@@ -944,11 +984,6 @@ export function QuantityTakeoffWorkspace({
           )}
         </div>
       </div>
-      {message && (
-        <p className="to-status" role="status">
-          {message}
-        </p>
-      )}
       {notice && (
         <p
           key={notice.at}

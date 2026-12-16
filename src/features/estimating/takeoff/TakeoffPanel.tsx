@@ -103,6 +103,8 @@ export function ToolPanel({
   onClear,
   clearDisabled,
   result,
+  form,
+  after,
   resultStamp,
   children,
 }: {
@@ -116,6 +118,10 @@ export function ToolPanel({
   clearDisabled: boolean;
   /** The analysis result card; hidden until a run (or a restored one). */
   result?: ReactNode;
+  /** "Save this result", below the card (shown with it). */
+  form?: ReactNode;
+  /** The drawing's saved items, at the bottom of every tool panel (live app). */
+  after?: ReactNode;
   /** Changes after each run, to bring the result into view. */
   resultStamp: number;
   children: ReactNode;
@@ -185,6 +191,8 @@ export function ToolPanel({
           {result}
         </section>
       )}
+      {result && form}
+      {after}
     </aside>
   );
 }

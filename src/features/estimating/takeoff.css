@@ -76,7 +76,7 @@ body:has(.takeoff) .app-content > header {
   background: color-mix(in srgb, var(--to-accent) 4%, var(--to-paper));
 }
 .to-saved-trigger b,
-.to-saved .to-panel-title b {
+.to-saved-list-head b {
   background: var(--to-accent);
   color: white;
   font-size: 10px;
@@ -357,8 +357,7 @@ body:has(.takeoff) .app-content > header {
   border-bottom: 1px solid var(--to-line);
   font-size: 12px;
 }
-.to-saved header button,
-.to-saved li > button:last-child:not(.to-entry) {
+.to-saved header button {
   display: grid;
   place-items: center;
   width: 29px;
@@ -373,8 +372,7 @@ body:has(.takeoff) .app-content > header {
   margin-bottom: 15px;
   border-bottom: 1px solid var(--to-line);
 }
-.to-drawer-actions button,
-.to-confirm button {
+.to-drawer-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -386,71 +384,146 @@ body:has(.takeoff) .app-content > header {
   font-size: 11px;
   font-weight: 600;
 }
-.to-drawer-actions button {
-  flex: 1;
-}
 .to-no-items {
-  padding: 29px 8px;
+  margin: 0;
+  padding: 20px 12px;
   border: 1px dashed var(--to-line);
   border-radius: 10px;
   text-align: center;
   color: var(--to-muted);
   font-size: 12px;
 }
+.to-no-items span {
+  display: block;
+  margin-top: 4px;
+}
 .to-saved ul {
+  display: grid;
+  gap: 8px;
   list-style: none;
   padding: 0;
   margin: 0;
 }
 .to-saved li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 7px 5px;
-  border-bottom: 1px solid var(--to-line);
-  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--to-line);
+  border-radius: 10px;
 }
 .to-saved li[data-picked="true"] {
-  background: var(--to-soft);
+  border-color: var(--to-accent);
+  background: color-mix(in srgb, var(--to-accent) 5%, var(--to-paper));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--to-accent) 25%, transparent);
+}
+.to-saved-row {
+  display: flex;
+  align-items: stretch;
 }
 .to-entry {
   display: grid;
-  gap: 3px;
-  text-align: left;
+  gap: 4px;
+  justify-items: start;
   min-width: 0;
   flex: 1;
-  font-size: 12px;
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 13px;
 }
-.to-entry small {
-  white-space: nowrap;
+.to-entry:hover,
+.to-expand:hover {
+  background: var(--to-soft);
+}
+.to-entry i {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--to-soft);
+  color: var(--to-muted);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.to-entry strong {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.to-expand {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  flex: none;
+  border-left: 1px solid var(--to-line);
   color: var(--to-muted);
 }
-.to-entry:disabled {
-  opacity: 1 !important;
+.to-saved-detail {
+  padding: 10px 12px;
+  border-top: 1px solid var(--to-line);
 }
-.to-manual {
-  margin-top: 13px;
+.to-saved-detail p {
+  margin: 8px 0 0;
   color: var(--to-muted);
-  font-size: 12px;
-}
-.to-manual summary {
   font-size: 11px;
 }
-.to-manual input {
-  min-width: 0;
-  width: 100%;
+.to-saved-detail p b {
+  color: var(--to-ink);
+  font-weight: 600;
 }
-.to-confirm {
-  padding: 10px;
-  background: var(--to-soft);
+.to-saved-list,
+.to-save {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--to-line);
+}
+.to-drawer-actions + .to-saved-list {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.to-saved-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.to-saved-list h4,
+.to-save h4 {
+  margin: 0;
+  color: var(--to-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.to-save-button,
+.to-export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
   border-radius: 10px;
-  margin: 8px 0;
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 650;
 }
-.to-confirm button {
-  margin: 5px 4px 0 0;
+.to-save-button {
+  background: var(--to-accent);
+  color: #fff;
+}
+.to-export {
+  border: 1px solid color-mix(in srgb, var(--to-accent) 40%, transparent);
+  color: var(--to-accent);
+}
+.to-export:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--to-accent) 8%, var(--to-paper));
+}
+.to-save-button:disabled,
+.to-export:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .to-tools,
 .to-control {
@@ -777,6 +850,34 @@ body:has(.takeoff) .app-content > header {
   fill: none;
   stroke: #ef4444;
   stroke-width: 2;
+}
+/* Saved item picked in the list: drawn stronger, like the live app. */
+.to-matches[data-emphasis] .to-match {
+  fill: rgba(217, 119, 6, 0.28);
+  stroke: #b45309;
+  stroke-width: 2;
+}
+.to-matches[data-emphasis] .to-roi {
+  stroke: #d97706;
+}
+.to-walls[data-emphasis] .to-wall {
+  stroke: rgba(91, 33, 182, 0.95);
+  stroke-width: 4;
+}
+.to-walls[data-emphasis] .to-roi,
+.to-rooms[data-emphasis] .to-roi {
+  stroke: #1d4ed8;
+}
+.to-rooms[data-emphasis] .to-room,
+.to-floor[data-emphasis] .to-floor-region {
+  stroke-width: 2.5;
+}
+.to-facade[data-emphasis] .to-facade-window {
+  fill: rgba(22, 163, 74, 0.42);
+  stroke: #15803d;
+}
+.to-facade[data-emphasis] .to-roi {
+  stroke: #15803d;
 }
 .to-remove circle {
   fill: rgba(255, 255, 255, 0.92);
