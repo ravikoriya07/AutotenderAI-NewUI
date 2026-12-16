@@ -7,8 +7,8 @@ const size = (m: AutoCountMatch) => ({
 });
 
 /**
- * Auto Count's layer on one page, like the live app: the region box (blue),
- * every match (purple), and a red × on each match to remove it.
+ * Auto Count's (or Doors') layer on one page, like the live app: the region box,
+ * every match, and a red × on each match to remove it.
  * Drawn in backend units; `k` turns screen px into those units.
  */
 export function MatchOverlay({
@@ -18,6 +18,7 @@ export function MatchOverlay({
   result,
   removable,
   onRemove,
+  variant = "autoCount",
 }: {
   page: number;
   k: number;
@@ -26,6 +27,8 @@ export function MatchOverlay({
   /** The × answers clicks (Select and Auto Count tools, not while busy). */
   removable: boolean;
   onRemove: (id: string | number) => void;
+  /** Doors are teal with a green region, like the live app. */
+  variant?: "autoCount" | "doorFinder";
 }) {
   // A new box shows in place of the last run's box on its page.
   const box =
@@ -40,7 +43,7 @@ export function MatchOverlay({
   if (!box && !matches.length) return null;
   const px = k > 0 ? 1 / k : 1;
   return (
-    <g className="to-matches">
+    <g className="to-matches" data-variant={variant}>
       {box && (
         <rect
           className="to-roi"
@@ -75,7 +78,13 @@ export function MatchOverlay({
               <g
                 className="to-remove"
                 role={removable ? "button" : undefined}
-                aria-label={removable ? "Remove match" : undefined}
+                aria-label={
+                  removable
+                    ? variant === "doorFinder"
+                      ? "Remove door"
+                      : "Remove match"
+                    : undefined
+                }
                 tabIndex={removable ? 0 : undefined}
                 data-removable={removable}
                 onPointerDown={(e) => {

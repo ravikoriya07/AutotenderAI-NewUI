@@ -199,32 +199,38 @@ export function StatRow({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-/** Auto Count's detection options. */
-export function AutoCountOptions({
+/**
+ * Detection options: the confidence slider (shared by Auto Count, Doors,
+ * Facade, Walls and Rooms), plus "Detect rotated symbols" for Auto Count.
+ */
+export function DetectionOptions({
   rotationInvariant,
   onRotationInvariant,
   confidence,
   onConfidence,
 }: {
-  rotationInvariant: boolean;
-  onRotationInvariant: (v: boolean) => void;
+  rotationInvariant?: boolean;
+  /** Only Auto Count passes this. */
+  onRotationInvariant?: (v: boolean) => void;
   confidence: number;
   onConfidence: (v: number) => void;
 }) {
   return (
     <section className="to-options" aria-labelledby="to-options-heading">
       <h4 id="to-options-heading">Detection options</h4>
-      <label className="to-check">
-        <input
-          type="checkbox"
-          checked={rotationInvariant}
-          onChange={(e) => onRotationInvariant(e.target.checked)}
-        />
-        <span>
-          Detect rotated symbols
-          <small>Find symbols at any angle, not just upright.</small>
-        </span>
-      </label>
+      {onRotationInvariant && (
+        <label className="to-check">
+          <input
+            type="checkbox"
+            checked={Boolean(rotationInvariant)}
+            onChange={(e) => onRotationInvariant(e.target.checked)}
+          />
+          <span>
+            Detect rotated symbols
+            <small>Find symbols at any angle, not just upright.</small>
+          </span>
+        </label>
+      )}
       <div className="to-range">
         <label htmlFor="to-confidence">Confidence threshold</label>
         <output htmlFor="to-confidence" aria-live="polite">

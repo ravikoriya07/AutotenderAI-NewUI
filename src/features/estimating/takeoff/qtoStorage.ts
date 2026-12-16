@@ -1,16 +1,58 @@
 import type { AutoCountMatch, AutoCountRoi } from "@/services/autoCountService";
+import type { AnalyzeKind } from "./useAutoCount";
 
 /** A box the user drew, in backend page space, on a 1-based page. */
 export type CommittedRoi = { pageNumber: number; roi: AutoCountRoi };
 
-/** The last Auto Count (or Search Text) result for a drawing. */
+/** The last match result (Auto Count, Search Text or Doors) for a drawing. */
 export type MatchResult = CommittedRoi & { matches: AutoCountMatch[] };
 
 type StoredMatchResult = MatchResult & { v: 1; source?: "searchText" };
 
 // Same session keys as the live app, one per project and drawing.
-const autoCountKey = (jobId: string, path: string) =>
-  `qto-autocount:v1:${jobId}:${encodeURIComponent(path)}`;
+const key = (prefix: string, jobId: string, path: string) =>
+  `${prefix}:v1:${jobId}:${encodeURIComponent(path)}`;
+const AUTO_COUNT = "qto-autocount";
+const DOOR_FINDER = "qto-doorfinder";
+
+function save(prefix: string, jobId: string, path: string, data: object) {
+  try {
+    sessionStorage.setItem(
+      key(prefix, jobId, path),
+      JSON.stringify({ v: 1, ...data }),
+    );
+  } catch {
+    /* storage full or blocked */
+  }
+}
+function load(prefix: string, jobId: string, path: string) {
+  if (!jobId || !path) return null;
+  try {
+    const raw = sessionStorage.getItem(key(prefix, jobId, path));
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
+function remove(prefix: string, jobId: string, path: string) {
+  try {
+    sessionStorage.removeItem(key(prefix, jobId, path));
+  } catch {
+    /* ignore */
+  }
+}
+function asMatchResult(raw: unknown): StoredMatchResult | null {
+  const p = raw as Partial<StoredMatchResult> | null;
+  if (
+    !p ||
+    p.v !== 1 ||
+    typeof p.pageNumber !== "number" ||
+    !p.roi ||
+    !Array.isArray(p.matches)
+  )
+    return null;
+  return p as StoredMatchResult;
+}
 
 export function saveQtoAutoCount(
   jobId: string,
@@ -18,49 +60,54 @@ export function saveQtoAutoCount(
   data: MatchResult,
   source?: "searchText",
 ): void {
-  try {
-    const stored: StoredMatchResult = {
-      v: 1,
-      ...data,
-      ...(source ? { source } : {}),
-    };
-    sessionStorage.setItem(autoCountKey(jobId, path), JSON.stringify(stored));
-  } catch {
-    /* storage full or blocked */
-  }
+  save(AUTO_COUNT, jobId, path, { ...data, ...(source ? { source } : {}) });
 }
 
 export function loadQtoAutoCount(
   jobId: string,
   path: string,
 ): (MatchResult & { source?: "searchText" }) | null {
-  if (!jobId || !path) return null;
-  try {
-    const raw = sessionStorage.getItem(autoCountKey(jobId, path));
-    if (!raw) return null;
-    const p = JSON.parse(raw) as Partial<StoredMatchResult>;
-    if (
-      p.v !== 1 ||
-      typeof p.pageNumber !== "number" ||
-      !p.roi ||
-      !Array.isArray(p.matches)
-    )
-      return null;
-    return {
-      pageNumber: p.pageNumber,
-      roi: p.roi,
-      matches: p.matches,
-      ...(p.source === "searchText" ? { source: p.source } : {}),
-    };
-  } catch {
-    return null;
-  }
+  const p = asMatchResult(load(AUTO_COUNT, jobId, path));
+  if (!p) return null;
+  return {
+    pageNumber: p.pageNumber,
+    roi: p.roi,
+    matches: p.matches,
+    ...(p.source === "searchText" ? { source: p.source } : {}),
+  };
 }
 
 export function clearQtoAutoCount(jobId: string, path: string): void {
-  try {
-    sessionStorage.removeItem(autoCountKey(jobId, path));
-  } catch {
-    /* ignore */
-  }
+  remove(AUTO_COUNT, jobId, path);
+}
+
+export function saveQtoDoorFinder(
+  jobId: string,
+  path: string,
+  data: MatchResult,
+): void {
+  save(DOOR_FINDER, jobId, path, data);
+}
+
+export function loadQtoDoorFinder(
+  jobId: string,
+  path: string,
+): MatchResult | null {
+  const p = asMatchResult(load(DOOR_FINDER, jobId, path));
+  return p && { pageNumber: p.pageNumber, roi: p.roi, matches: p.matches };
+}
+
+export function clearQtoDoorFinder(jobId: string, path: string): void {
+  remove(DOOR_FINDER, jobId, path);
+}
+
+/**
+ * Which analysis a reopened drawing counts as the last one, in the live app's
+ * order: Search Text, Auto Count, Doors. Null when nothing is stored.
+ */
+export function restoredKind(jobId: string, path: string): AnalyzeKind | null {
+  const ac = loadQtoAutoCount(jobId, path);
+  if (ac) return ac.source === "searchText" ? "searchText" : "autoCount";
+  if (loadQtoDoorFinder(jobId, path)) return "doorFinder";
+  return null;
 }

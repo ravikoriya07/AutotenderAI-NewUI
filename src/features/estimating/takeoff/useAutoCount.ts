@@ -120,11 +120,8 @@ export function useAutoCount({
     resultRef.current = next;
     setResult(next);
     setCount(stored ? stored.matches.length : 0);
-    const kind = stored?.source === "searchText" ? "searchText" : "autoCount";
-    kindRef.current = kind;
-    setLastKind(kind);
-    if (stored) showResult(false);
-    if (stored && kind === "searchText")
+    // The workspace sets which analysis counts as last (restoredKind).
+    if (stored?.source === "searchText")
       refresh("searchText", path).catch(() => {
         /* keep the stored highlights */
       });

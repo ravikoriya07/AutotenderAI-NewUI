@@ -694,6 +694,14 @@ body:has(.takeoff) .app-content > header {
   stroke: #6d28d9;
   stroke-width: 1.5;
 }
+/* Doors: teal boxes and a green region, like the live app. */
+.to-matches[data-variant="doorFinder"] .to-match {
+  fill: rgba(20, 184, 166, 0.24);
+  stroke: #0d9488;
+}
+.to-matches[data-variant="doorFinder"] .to-roi {
+  stroke: #059669;
+}
 .to-remove circle {
   fill: rgba(255, 255, 255, 0.92);
   stroke: rgba(220, 38, 38, 0.95);

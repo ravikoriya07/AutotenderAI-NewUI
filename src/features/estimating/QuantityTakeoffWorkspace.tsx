@@ -29,7 +29,7 @@ import {
   type Notify,
 } from "./takeoff/useAutoCount";
 import {
-  AutoCountOptions,
+  DetectionOptions,
   BusyOverlay,
   ConfirmDialog,
   PANEL_META,
@@ -38,7 +38,8 @@ import {
   ToolPanel,
   type PanelMode,
 } from "./takeoff/TakeoffPanel";
-import type { CommittedRoi } from "./takeoff/qtoStorage";
+import { restoredKind, type CommittedRoi } from "./takeoff/qtoStorage";
+import { useDoorFinder } from "./takeoff/useDoorFinder";
 import "./takeoff.css";
 
 type Props = {
@@ -138,12 +139,26 @@ export function QuantityTakeoffWorkspace({
     setResultVisible(true);
     if (scroll) setResultStamp((n) => n + 1);
   }, []);
-  // A new drawing starts without a result card until its saved one is restored.
-  useEffect(() => setResultVisible(false), [id, selected]);
+  // Opening a drawing: the last analysis and its result card come back from
+  // this session, like the live app.
+  useEffect(() => {
+    const kind = selected ? restoredKind(id, selected) : null;
+    setLastKind(kind ?? "autoCount");
+    setResultVisible(kind != null);
+  }, [id, selected]);
   const ac = useAutoCount({
     jobId: id,
     path: selected,
     lastKind,
+    setLastKind,
+    notify,
+    confirm,
+    showResult,
+  });
+  const doors = useDoorFinder({
+    jobId: id,
+    path: selected,
+    confidence: ac.confidence,
     setLastKind,
     notify,
     confirm,
@@ -213,7 +228,7 @@ export function QuantityTakeoffWorkspace({
   const file = pdfPhase === "ready" ? pdf : undefined;
   const [sidebar, setSidebar] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const busy = ac.loading || ac.searching;
+  const busy = ac.loading || ac.searching || doors.loading;
   const navigation = isNavigation(tool);
 
   function openPanel(mode?: PanelMode) {
@@ -247,24 +262,32 @@ export function QuantityTakeoffWorkspace({
     if (next === tool) return;
     setTool(next);
     if (next === "autoCount") setLastTool("autoCount");
+    else if (next === "doorFinder") setLastTool("doorFinder");
   }
-  /** A box drawn on the drawing opens the tool's panel. */
+  /** A box drawn on the drawing goes to the tool that drew it and opens its panel. */
+  const setDoorRoi = doors.setRoi;
   const onRoi = useCallback(
     (roi: CommittedRoi) => {
-      // A box in Search Text's "Add Missing Highlight" ends that mode.
-      const mode =
-        lastToolRef.current === "searchText" ? "searchText" : "autoCount";
-      if (mode === "searchText") setSearchManual(false);
-      setRoi(roi);
-      setLastTool(mode);
+      if (tool === "doorFinder") {
+        setDoorRoi(roi);
+        setLastTool("doorFinder");
+      } else {
+        // A box in Search Text's "Add Missing Highlight" ends that mode.
+        const mode =
+          lastToolRef.current === "searchText" ? "searchText" : "autoCount";
+        if (mode === "searchText") setSearchManual(false);
+        setRoi(roi);
+        setLastTool(mode);
+      }
       setSaved(true);
       setConfirmClear(false);
       if (narrow()) setSidebar(false);
     },
-    [setRoi, setLastTool, setSearchManual],
+    [tool, setRoi, setDoorRoi, setLastTool, setSearchManual],
   );
   function clearAnalysis() {
     ac.clear();
+    doors.clear();
     lastToolRef.current = "autoCount";
     setLastToolState("autoCount");
     setResultVisible(false);
@@ -276,41 +299,84 @@ export function QuantityTakeoffWorkspace({
   function toggleSearchManual() {
     if (ac.toggleSearchManual() && !ac.searchManual) setLastTool("searchText");
   }
+  // The × answers in the Select tool and in the tool that made the result.
   const removable = (tool === "pointer" || tool === "autoCount") && !busy;
+  const doorRemovable = (tool === "pointer" || tool === "doorFinder") && !busy;
   const { roi, result, remove } = ac;
+  const { roi: doorRoi, result: doorResult, remove: removeDoor } = doors;
   const overlay = useCallback(
     (page: number, k: number) => (
-      <MatchOverlay
-        page={page}
-        k={k}
-        roi={roi}
-        result={result}
-        removable={removable}
-        onRemove={remove}
-      />
+      <>
+        <MatchOverlay
+          page={page}
+          k={k}
+          roi={roi}
+          result={result}
+          removable={removable}
+          onRemove={remove}
+        />
+        <MatchOverlay
+          variant="doorFinder"
+          page={page}
+          k={k}
+          roi={doorRoi}
+          result={doorResult}
+          removable={doorRemovable}
+          onRemove={removeDoor}
+        />
+      </>
     ),
-    [roi, result, removable, remove],
+    [
+      roi,
+      result,
+      removable,
+      remove,
+      doorRoi,
+      doorResult,
+      doorRemovable,
+      removeDoor,
+    ],
   );
   const searchMode = lastTool === "searchText";
+  const doorMode = lastTool === "doorFinder";
   const boxAndResult = Boolean(ac.roi && ac.result);
-  const primaryLabel = searchMode
-    ? boxAndResult
-      ? "Add highlight"
-      : "Search"
-    : boxAndResult && ac.manualAdd
-      ? "Add match"
-      : "Analyze";
+  const primaryLabel = doorMode
+    ? doors.roi && doors.result
+      ? "Add door"
+      : "Find Doors"
+    : searchMode
+      ? boxAndResult
+        ? "Add highlight"
+        : "Search"
+      : boxAndResult && ac.manualAdd
+        ? "Add match"
+        : "Analyze";
   const primaryDisabled =
     !id ||
     !selected ||
     busy ||
-    (searchMode
-      ? !boxAndResult && !ac.searchTerm.trim()
-      : ac.manualAdd && ac.result
-        ? !ac.roi
-        : // A search result has no region to detect again with.
-          !ac.roi && !(ac.result && lastKind === "autoCount"));
-  const clearDisabled = busy || !(ac.roi || ac.result || ac.searchTerm.trim());
+    (doorMode
+      ? !doors.roi && !doors.result
+      : searchMode
+        ? !boxAndResult && !ac.searchTerm.trim()
+        : ac.manualAdd && ac.result
+          ? !ac.roi
+          : // A search result has no region to detect again with.
+            !ac.roi && !(ac.result && lastKind === "autoCount"));
+  function runPrimary() {
+    if (doorMode) void doors.analyze();
+    else void ac.analyze(searchMode ? "searchText" : "autoCount");
+  }
+  const clearDisabled =
+    busy ||
+    !(ac.roi || ac.result || ac.searchTerm.trim() || doors.roi || doors.result);
+  // The result card shows the count of whichever analysis ran last.
+  const resultCount =
+    lastKind === "doorFinder"
+      ? doors.count
+      : lastKind === "autoCount" || lastKind === "searchText"
+        ? ac.count
+        : null;
   function selectFile(path: string) {
     // Clicking the open drawing again closes it, like the live app.
     choose(path === selected ? "" : path);
@@ -394,19 +460,16 @@ export function QuantityTakeoffWorkspace({
             mode={lastTool}
             onClose={closePanel}
             primaryLabel={primaryLabel}
-            onPrimary={() =>
-              void ac.analyze(searchMode ? "searchText" : "autoCount")
-            }
+            onPrimary={runPrimary}
             primaryDisabled={primaryDisabled}
             primaryLoading={busy}
             onClear={clearAnalysis}
             clearDisabled={clearDisabled}
             resultStamp={resultStamp}
             result={
-              resultVisible &&
-              (lastKind === "autoCount" || lastKind === "searchText") ? (
+              resultVisible && resultCount != null ? (
                 <div className="to-stats">
-                  <StatRow label="Count" value={ac.count} />
+                  <StatRow label="Count" value={resultCount} />
                 </div>
               ) : undefined
             }
@@ -421,9 +484,11 @@ export function QuantityTakeoffWorkspace({
                 error={ac.searchError}
               />
             ) : (
-              <AutoCountOptions
+              <DetectionOptions
                 rotationInvariant={ac.rotationInvariant}
-                onRotationInvariant={ac.setRotationInvariant}
+                onRotationInvariant={
+                  doorMode ? undefined : ac.setRotationInvariant
+                }
                 confidence={ac.confidence}
                 onConfidence={ac.setConfidence}
               />
@@ -575,6 +640,7 @@ export function QuantityTakeoffWorkspace({
                 drawRoi={
                   !busy &&
                   (tool === "autoCount" ||
+                    tool === "doorFinder" ||
                     (tool === "textSearch" && ac.searchManual))
                 }
                 onRoi={onRoi}
