@@ -31,6 +31,7 @@ import {
   type AppPage,
   accountTabPaths,
   isProjectTab,
+  newProjectPath,
   settingsTabPaths,
   type AccountTab,
   type SettingsTab,
@@ -114,6 +115,32 @@ export function App() {
       ? { id: location.projectId, section: location.projectSection }
       : null;
   });
+  // The New project screen (/projects/new).
+  const [newProject, setNewProject] = useState(
+    () => locationForPath(window.location.pathname)?.newProject ?? false,
+  );
+  const showNewProject = () => {
+    if (newProject) return;
+    window.history.pushState(
+      { appBack: window.location.pathname },
+      "",
+      newProjectPath,
+    );
+    changePage(() => {
+      setOpenProject(null);
+      setNewProject(true);
+      setPage("Projects");
+    });
+  };
+  const closeNewProject = () => {
+    // Back to the screen it was opened from, without growing the history.
+    if (window.history.state?.appBack === appPagePaths.Projects) {
+      window.history.back();
+      return;
+    }
+    window.history.pushState(null, "", appPagePaths.Projects);
+    changePage(() => setNewProject(false), "back");
+  };
   // The Account tab in the URL (/account[/{tab}]).
   const [accountTab, setAccountTab] = useState<AccountTab>(
     () => locationForPath(window.location.pathname)?.accountTab ?? "Profile",
@@ -146,12 +173,13 @@ export function App() {
     changePage(
       () => {
         setOpenProject(null);
+        setNewProject(false);
         setAccountTab("Profile");
         setSettingsTab("Members & roles");
         setPage(target);
       },
       pageOrder.indexOf(target) < pageOrder.indexOf(page) ? "back" : "forward",
-      target === page && !openProject,
+      target === page && !openProject && !newProject,
     );
   };
   const showProjectSection = (section: ProjectSection | null) => {
@@ -181,20 +209,24 @@ export function App() {
     id: string,
     {
       fromList = false,
-      before,
+      replace = false,
       summary = false,
     }: OpenProjectOptions & {
       summary?: boolean;
     } = {},
   ) => {
     const section = summary ? "summary" : undefined;
-    window.history.pushState(
-      fromList ? { listDepth: 1 } : null,
+    // A new project replaces /projects/new, so Back does not reopen the form;
+    // it keeps the way back to the list the form was opened from.
+    const fromListBehind =
+      replace && window.history.state?.appBack === appPagePaths.Projects;
+    window.history[replace ? "replaceState" : "pushState"](
+      fromList || fromListBehind ? { listDepth: 1 } : null,
       "",
       projectPath(id, section),
     );
     changePage(() => {
-      before?.();
+      setNewProject(false);
       setOpenProject({ id, section });
       if (page !== "Completed projects") setPage("Projects");
     });
@@ -212,8 +244,8 @@ export function App() {
       setPage(listPage);
     }, "back");
   };
-  const current = useRef({ page, openProject });
-  current.current = { page, openProject };
+  const current = useRef({ page, openProject, newProject });
+  current.current = { page, openProject, newProject };
   useEffect(() => {
     const showUrlPage = () => {
       const location = locationForPath(window.location.pathname);
@@ -234,7 +266,8 @@ export function App() {
       // Leaving a project, or going up from a section, animates as Back.
       const closing =
         (Boolean(from.openProject) && !location.projectId) ||
-        (sameProject && fromPath.startsWith(here + "/"));
+        (sameProject && fromPath.startsWith(here + "/")) ||
+        (from.newProject && !location.newProject);
       changePage(
         () => {
           setOpenProject(
@@ -242,6 +275,7 @@ export function App() {
               ? { id: location.projectId, section: location.projectSection }
               : null,
           );
+          setNewProject(location.newProject ?? false);
           setAccountTab(location.accountTab ?? "Profile");
           setSettingsTab(location.settingsTab ?? "Members & roles");
           setPage(target);
@@ -250,6 +284,7 @@ export function App() {
           ? "back"
           : "forward",
         target === from.page &&
+          from.newProject === (location.newProject ?? false) &&
           (from.openProject?.id ?? null) === (location.projectId ?? null) &&
           ((from.openProject?.section ?? null) ===
             (location.projectSection ?? null) ||
@@ -263,13 +298,14 @@ export function App() {
   useEffect(() => {
     // An open project sets its own title.
     if (openProject) return;
-    document.title =
-      page === "Account" && accountTab !== "Profile"
+    document.title = newProject
+      ? "New project · AutoTender AI"
+      : page === "Account" && accountTab !== "Profile"
         ? `${accountTab} · Account · AutoTender AI`
         : page === "Settings" && settingsTab !== "Members & roles"
           ? `${settingsTab} · Settings · AutoTender AI`
           : `${page} · AutoTender AI`;
-  }, [page, openProject, accountTab, settingsTab]);
+  }, [page, openProject, newProject, accountTab, settingsTab]);
   const [dark, setDark] = useState(
     () => localStorage.getItem("autotender-theme") === "dark",
   );
@@ -375,6 +411,9 @@ export function App() {
                 <Projects
                   archived={page === "Completed projects"}
                   projectId={openProject?.id}
+                  newProject={newProject}
+                  onOpenNewProject={showNewProject}
+                  onCloseNewProject={closeNewProject}
                   projectSection={openProject?.section}
                   onOpenProjectSection={showProjectSection}
                   onOpenProject={showProject}

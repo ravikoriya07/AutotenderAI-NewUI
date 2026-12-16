@@ -1,4 +1,3 @@
-import { changePage } from "../../shared/changePage";
 import { PackCoverage } from "./PackCoverage";
 import { ProjectDocumentsCard } from "./ProjectDocumentsCard";
 import { Assistant } from "../../shared/Assistant";
@@ -161,10 +160,14 @@ function listItemTender(item: ProjectListItem): Tender {
     files: [],
   };
 }
-export type OpenProjectOptions = { fromList?: boolean; before?: () => void };
+// replace: swap the current history entry (used after creating a project).
+export type OpenProjectOptions = { fromList?: boolean; replace?: boolean };
 export function Projects({
   archived = false,
   projectId,
+  newProject = false,
+  onOpenNewProject,
+  onCloseNewProject,
   projectSection,
   onOpenProjectSection,
   onArchive,
@@ -175,6 +178,10 @@ export function Projects({
   archived?: boolean;
   /** The project in the URL (/projects/{id}), if one is open. */
   projectId?: string;
+  /** True at /projects/new: the New project screen is open. */
+  newProject?: boolean;
+  onOpenNewProject: () => void;
+  onCloseNewProject: () => void;
   /** The project section in the URL (/projects/{id}/{section}), if any. */
   projectSection?: ProjectSectionPath;
   onOpenProjectSection: (section: ProjectSectionPath | null) => void;
@@ -201,7 +208,6 @@ export function Projects({
   const [priorities, setPriorities] = useState(readSamplePriorities);
   const [sampleResults, setSampleResults] = useState(readSampleResults);
   const [tenders, setTenders] = useState(readTenders);
-  const [intakeOpen, setIntakeOpen] = useState(false);
   // Projects opened from the list; a link opened directly is looked up.
   const [openedItems, setOpenedItems] = useState<
     Record<string, ProjectListItem>
@@ -229,10 +235,10 @@ export function Projects({
       ? `${projectSectionTitles[projectSection]} · ${openTitle} · AutoTender AI`
       : `${openTitle} · AutoTender AI`;
   }, [openTitle, projectSection]);
-  if (intakeOpen && can("createProjects"))
+  if (newProject && can("createProjects"))
     return (
       <TenderIntake
-        onBack={() => changePage(() => setIntakeOpen(false), "back")}
+        onBack={onCloseNewProject}
         onCreate={(tender) => {
           if (
             !can("createProjects") ||
@@ -248,7 +254,7 @@ export function Projects({
           }
           setTenders(next);
           setFilter("All");
-          onOpenProject(tender.id, { before: () => setIntakeOpen(false) });
+          onOpenProject(tender.id, { replace: true });
           return true;
         }}
       />
@@ -545,7 +551,7 @@ export function Projects({
             {can("createProjects") && (
               <button
                 type="button"
-                onClick={() => changePage(() => setIntakeOpen(true))}
+                onClick={onOpenNewProject}
                 className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-neutral-900 px-4 text-sm font-semibold text-white hover:bg-neutral-800"
               >
                 <Plus className="size-4" />

@@ -6,7 +6,8 @@ import { isProjectId } from "@/lib/appRoutes";
 export function proxy(request: NextRequest) {
   // A real id never needs %-encoding, so the raw segment is checked as is.
   const [, , segment = "", ...rest] = request.nextUrl.pathname.split("/");
-  if (segment === "completed" ? rest.length === 0 : isProjectId(segment))
+  const page = segment === "completed" || segment === "new";
+  if (page ? rest.length === 0 : isProjectId(segment))
     return NextResponse.next();
   return NextResponse.rewrite(new URL("/__not-found", request.url));
 }

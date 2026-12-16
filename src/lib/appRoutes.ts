@@ -53,9 +53,15 @@ function tabForPath<Tab extends string>(
 // Project ids are job ids (UUIDs) or local ids: letters, digits, - and _ only.
 const projectIdPattern = /^[A-Za-z0-9_-]{1,100}$/;
 
+// /projects/completed and /projects/new are pages, not projects.
+const reservedProjectPaths = ["completed", "new"];
+
 export function isProjectId(id: string): boolean {
-  return projectIdPattern.test(id) && id !== "completed";
+  return projectIdPattern.test(id) && !reservedProjectPaths.includes(id);
 }
+
+/** The New project screen. */
+export const newProjectPath = `${appPagePaths.Projects}/new`;
 
 // The tabs on a project's page, each at /projects/{id}/{tab}.
 const projectTabTitles = {
@@ -103,6 +109,7 @@ export type AppLocation = {
   projectSection?: ProjectSection;
   accountTab?: AccountTab;
   settingsTab?: SettingsTab;
+  newProject?: boolean;
 };
 
 /** The page (and project, for /projects/{id}) a URL path shows, or null. */
@@ -110,6 +117,7 @@ export function locationForPath(pathname: string): AppLocation | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const page = pageForPath(path);
   if (page) return { page };
+  if (path === newProjectPath) return { page: "Projects", newProject: true };
   const accountTab = tabForPath(accountTabPaths, path);
   if (accountTab) return { page: "Account", accountTab };
   const settingsTab = tabForPath(settingsTabPaths, path);
@@ -131,6 +139,7 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
   if (typeof raw !== "string") return null;
   const location = locationForPath(raw);
   if (!location) return null;
+  if (location.newProject) return newProjectPath;
   if (location.projectId)
     return projectPath(location.projectId, location.projectSection);
   if (location.accountTab) return accountTabPaths[location.accountTab];
