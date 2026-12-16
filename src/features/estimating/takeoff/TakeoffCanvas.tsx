@@ -48,6 +48,10 @@ const FIT_BOTTOM = 84;
 const FIT_SIDE = 20;
 // How long the wheel must rest before the drawing is redrawn sharp.
 const SETTLE_MS = 140;
+// One wheel event zooms at most this much, like the live app's ×1.1 / ×0.9
+// per notch; small trackpad steps zoom by less, so they stay smooth.
+const WHEEL_STEP_IN = Math.log(1.1);
+const WHEEL_STEP_OUT = Math.log(0.9);
 
 // The analysis backend measures pages at pdf.js scale 2 (BACKEND_PDF_VIEWPORT_SCALE).
 export const BACKEND_SCALE = 2;
@@ -225,28 +229,32 @@ export function TakeoffCanvas({
     [show],
   );
 
+  /** Fit every page of the drawing in view, centred, at most 100% (like old). */
   const fit = useCallback(() => {
     const el = box.current;
     if (!el || !pages.length || width <= 0) return;
-    const first = baseSize(pages[0]);
-    const stackW = Math.max(...pages.map((p) => baseSize(p).w)) + 2 * PAD;
-    const pageH = first.h + 2 * PAD;
+    const sizes = pages.map(baseSize);
+    const stackW = Math.max(...sizes.map((s) => s.w)) + 2 * PAD;
+    const stackH =
+      sizes.reduce((n, s) => n + s.h, 0) +
+      PAGE_GAP * (sizes.length - 1) +
+      2 * PAD;
     const roomW = el.clientWidth - 2 * FIT_SIDE;
     const roomH = el.clientHeight - FIT_TOP - FIT_BOTTOM;
     if (roomW <= 0 || roomH <= 0) return;
-    const scale = clampZoom(Math.min(roomW / stackW, roomH / pageH, 1));
+    const scale = clampZoom(Math.min(roomW / stackW, roomH / stackH, 1));
     window.clearTimeout(settle.current);
     view.current = {
       scale,
       x: (el.clientWidth - stackW * scale) / 2,
-      y: FIT_TOP + Math.max(0, (roomH - pageH * scale) / 2),
+      y: FIT_TOP + Math.max(0, (roomH - stackH * scale) / 2),
     };
     if (scale === drawnRef.current) paint();
     else setDrawn(scale);
     setRest((n) => n + 1);
   }, [pages, width, baseSize, paint]);
 
-  // First time the pages are known, fit the first page in view (like old).
+  // First time the pages are known, fit the drawing in view (like old).
   useEffect(() => {
     if (fitted.current || !pages.length || width <= 0) return;
     fitted.current = true;
@@ -263,7 +271,10 @@ export function TakeoffCanvas({
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       // Pinch on a trackpad arrives as ctrl+wheel with small steps.
       const speed = e.ctrlKey ? 0.01 : 0.0018;
-      const step = Math.max(-0.5, Math.min(0.5, -e.deltaY * unit * speed));
+      const step = Math.max(
+        WHEEL_STEP_OUT,
+        Math.min(WHEEL_STEP_IN, -e.deltaY * unit * speed),
+      );
       zoomAt(Math.exp(step), e.clientX - r.left, e.clientY - r.top);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -462,7 +473,10 @@ export function TakeoffCanvas({
     const el = box.current;
     if (el) zoomAt(factor, el.clientWidth / 2, el.clientHeight / 2);
   };
-  const analysing = tool !== "pointer" && tool !== "hand";
+  // Crosshair where the tool draws; Search Text only while a box can be drawn
+  // (Add Missing Highlight), like the live app.
+  const analysing =
+    tool === "textSearch" ? drawRoi : tool !== "pointer" && tool !== "hand";
   return (
     <>
       <div className="to-control" role="group" aria-label="Zoom">
@@ -483,6 +497,8 @@ export function TakeoffCanvas({
       <div
         ref={box}
         className="to-canvas"
+        role="region"
+        aria-label="Canvas"
         data-tool={tool}
         data-dragging={dragging}
         data-analysing={analysing}

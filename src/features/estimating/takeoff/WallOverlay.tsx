@@ -6,6 +6,8 @@ const DOT = 3.5;
 const FONT = 12;
 const CHIP = 16;
 const CHIP_OFFSET = 16;
+// The × answers within this radius (px), like the live app.
+const HIT = 12;
 
 /**
  * Wall Finder's layer on one page: the region (dashed blue), each wall line
@@ -119,6 +121,12 @@ export function WallOverlay({
                   onRemove(s.id!);
                 }}
               >
+                <circle
+                  className="to-remove-hit"
+                  cx={cx}
+                  cy={cy}
+                  r={HIT * px}
+                />
                 <circle cx={cx} cy={cy} r={(CHIP / 2 + 1) * px} />
                 <path
                   d={`M${cx - arm} ${cy - arm}L${cx + arm} ${cy + arm}M${cx + arm} ${cy - arm}L${cx - arm} ${cy + arm}`}

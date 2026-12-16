@@ -50,6 +50,8 @@ export async function postAnalyzeRooms(payload: {
     },
     config,
   );
+  // An empty reply is a failed analysis, like the live app.
+  if (data == null) throw new Error("Empty reply");
   return asResponse(data);
 }
 

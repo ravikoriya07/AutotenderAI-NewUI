@@ -8,6 +8,7 @@ import {
 } from "./qtoStorage";
 import { floorPoints } from "./floorPolygon";
 import type { AnalyzeKind, Notify } from "./useAutoCount";
+import type { ResultForm } from "./useSavedItems";
 
 type Point = { x: number; y: number };
 export type FloorSeed = Point & { pageNumber: number };
@@ -33,7 +34,7 @@ export function useFloorArea({
   path: string;
   setLastKind: (kind: AnalyzeKind) => void;
   notify: Notify;
-  showResult: (scroll: boolean) => void;
+  showResult: (scroll: boolean, form?: ResultForm) => void;
 }) {
   const [seed, setSeed] = useState<FloorSeed | null>(null);
   const [extractions, setExtractions] = useState<FloorExtraction[]>([]);
@@ -97,7 +98,7 @@ export function useFloorArea({
           ? `Floor area: ${area.toFixed(2)} m²`
           : "Floor extraction completed.",
       );
-      showResult(true);
+      showResult(true, "floor");
     } catch {
       if (current.current === forPath)
         notify("error", "Floor extraction failed.");
@@ -125,6 +126,6 @@ export function useFloorArea({
     areaText:
       last && Number.isFinite(last.areaM2)
         ? `${last.areaM2.toFixed(2)} m²`
-        : "—",
+        : "— m²",
   };
 }

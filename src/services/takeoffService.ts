@@ -1,6 +1,5 @@
-import type { AxiosRequestConfig } from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
 import { apiClient } from "@/lib/apiClient";
-import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 
 type TakeoffRequestConfig = AxiosRequestConfig & { skipGlobalLoader?: boolean };
 
@@ -107,8 +106,17 @@ export async function fetchTakeoffDrawingTree(
   return root ? [root] : [];
 }
 
+/** The tree's error text, read like the live app does. */
 export function takeoffTreeErrorMessage(err: unknown): string {
-  return getApiErrorDetailMessage(err, "Could not load project tree.");
+  if (axios.isAxiosError(err)) {
+    const data: unknown = err.response?.data;
+    if (typeof data === "string" && data.trim()) return data.trim();
+    const detail = record(data)?.detail;
+    if (typeof detail === "string" && detail.trim()) return detail.trim();
+    const first = Array.isArray(detail) ? record(detail[0]) : null;
+    if (first && "msg" in first) return String(first.msg);
+  }
+  return "Could not load project tree.";
 }
 
 /** `pdfs/…` from the tree or URL → `drawing/pdfs/…` for GET /view-file. */

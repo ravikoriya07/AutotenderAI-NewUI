@@ -114,6 +114,13 @@ export function MatchOverlay({
                   onRemove(m.id!);
                 }}
               >
+                {/* The × answers a little outside its circle (live app). */}
+                <circle
+                  className="to-remove-hit"
+                  cx={cx}
+                  cy={cy}
+                  r={(side / 2 + 2) * px}
+                />
                 <circle cx={cx} cy={cy} r={(side / 2 + 1) * px} />
                 <path
                   d={`M${cx - arm} ${cy - arm}L${cx + arm} ${cy + arm}M${cx + arm} ${cy - arm}L${cx - arm} ${cy + arm}`}

@@ -48,7 +48,11 @@ import { FacadeOverlay } from "./takeoff/FacadeOverlay";
 import { FloorOverlay } from "./takeoff/FloorOverlay";
 import { SavedOverlay } from "./takeoff/SavedOverlay";
 import { SaveObjectForm, SavedList } from "./takeoff/SavedItems";
-import { useSavedItems, type SavedDraft } from "./takeoff/useSavedItems";
+import {
+  useSavedItems,
+  type ResultForm,
+  type SavedDraft,
+} from "./takeoff/useSavedItems";
 import "./takeoff.css";
 
 type Props = {
@@ -60,6 +64,8 @@ type PdfPhase = "idle" | "loading" | "ready" | "error";
 type Prompt = Parameters<Confirm>[0] & { resolve: (ok: boolean) => void };
 const isNavigation = (t: TakeoffTool) => t === "pointer" || t === "hand";
 const narrow = () => window.innerWidth < 780;
+/** How long a message stays on screen (the live app's toasts). */
+const NOTICE_MS = 4000;
 const filename = (path: string) => path.split(/[\\/]/).pop() || path;
 
 // The open drawing lives in the URL (?path=pdfs/…) so a refresh reopens it,
@@ -134,16 +140,17 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
     [],
   );
   const savedItems = useSavedItems({ jobId: id, path: selected, notify });
-  const { resetForm, unpick } = savedItems;
-  // A fresh result: the card shows, the save form starts empty and no saved
-  // item stays picked (live app).
+  const { resetForm, clearForm, unpick } = savedItems;
+  // A result shows its card; what it does to the save form follows the live
+  // app: a new analysis empties it, an add keeps what was typed.
   const showResult = useCallback(
-    (scroll: boolean) => {
+    (scroll: boolean, form: ResultForm = "new") => {
       setResultVisible(true);
       if (scroll) setResultStamp((n) => n + 1);
-      resetForm();
+      if (form === "new") resetForm();
+      else if (form === "floor") clearForm();
     },
-    [resetForm],
+    [resetForm, clearForm],
   );
   // Opening a drawing: the last analysis and its result card come back from
   // this session, like the live app.
@@ -204,11 +211,25 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
     notify,
     showResult,
   });
+  // A message stays 4 s, waits while the pointer is on it and closes when
+  // clicked, like the live app's toasts.
+  const [noticeHover, setNoticeHover] = useState(false);
+  const noticeLeft = useRef(NOTICE_MS);
   useEffect(() => {
-    if (!notice) return;
-    const t = window.setTimeout(() => setNotice(null), 4000);
-    return () => window.clearTimeout(t);
+    noticeLeft.current = NOTICE_MS;
   }, [notice]);
+  useEffect(() => {
+    if (!notice || noticeHover) return;
+    const start = Date.now();
+    const t = window.setTimeout(() => setNotice(null), noticeLeft.current);
+    return () => {
+      window.clearTimeout(t);
+      noticeLeft.current = Math.max(
+        0,
+        noticeLeft.current - (Date.now() - start),
+      );
+    };
+  }, [notice, noticeHover]);
   // Add Missing Count / Highlight end when another tool's panel takes over.
   const { manualAdd, setManualAdd, setRoi, searchManual, setSearchManual } = ac;
   useEffect(() => {
@@ -229,13 +250,15 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
       .catch((err: unknown) => {
         if (ac.signal.aborted) return;
         setTree([]);
-        setTreeError(takeoffTreeErrorMessage(err));
+        const msg = takeoffTreeErrorMessage(err);
+        setTreeError(msg);
+        notify("error", msg);
       })
       .finally(() => {
         if (!ac.signal.aborted) setLoading(false);
       });
     return () => ac.abort();
-  }, [id]);
+  }, [id, notify]);
   useEffect(() => {
     writePathToUrl(selected);
     setPdf(undefined);
@@ -283,15 +306,17 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
     if (narrow()) setSidebar(false);
   }
   const closePanel = useCallback(() => setSaved(false), []);
-  // Esc closes the right panel, like the live app.
+  // Esc closes the right panel, then the drawing list, like the live app.
   useEffect(() => {
-    if (!saved || prompt) return;
+    if ((!saved && !sidebar) || prompt) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closePanel();
+      if (e.key !== "Escape") return;
+      if (saved) closePanel();
+      else setSidebar(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [saved, prompt, closePanel]);
+  }, [saved, sidebar, prompt, closePanel]);
 
   function selectTool(next: TakeoffTool) {
     // Search Text always opens its panel, even when already picked.
@@ -616,7 +641,9 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
       case "facade":
         return facade.result
           ? {
-              count: facade.windowsFound,
+              count: Number.isFinite(facade.windowsFound)
+                ? facade.windowsFound
+                : 0,
               analysisKind: "facade",
               canvasSnapshot: facade.result,
             }
@@ -630,6 +657,28 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
       }
     }
   })();
+  // The live app refuses to save a count it cannot trust.
+  const saveInvalid = ((): string | undefined => {
+    const bad = (n: unknown) =>
+      n != null && !(typeof n === "number" && Number.isFinite(n) && n >= 0);
+    switch (lastKind) {
+      case "wallFinder":
+        return bad(walls.result?.response.total_walls)
+          ? "Invalid wall count from analysis."
+          : undefined;
+      case "roomFinder":
+        return bad(rooms.result?.response.total_rooms)
+          ? "Invalid room count from analysis."
+          : undefined;
+      case "floorArea":
+      case "facade":
+        return undefined;
+      default:
+        return saveDraft && bad(saveDraft.count)
+          ? "Count must be a non-negative number."
+          : undefined;
+    }
+  })();
   function saveResult() {
     savedItems.save(
       saveDraft,
@@ -638,6 +687,7 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
         : lastKind === "facade"
           ? "Nothing to save. Run Analyze Facade first."
           : "Nothing to save. Run Analyze first.",
+      saveInvalid,
     );
   }
   const savedListPanel = (
@@ -683,20 +733,28 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
             }}
           />
         </label>
-        <button
-          className="to-saved-trigger"
-          aria-expanded={saved}
-          onClick={() => (saved ? closePanel() : openPanel())}
-        >
-          <SlidersHorizontal size={14} />
-          {navigation ? (
-            <>
-              Saved items <b>{savedList.length}</b>
-            </>
-          ) : (
-            PANEL_META[lastTool].chip
-          )}
-        </button>
+        {/* Like the live app's chip: only once the drawing is open. */}
+        {file && (
+          <button
+            className="to-saved-trigger"
+            aria-expanded={saved}
+            aria-label={
+              navigation
+                ? "Open your saved items and export"
+                : `Open ${PANEL_META[lastTool].chip.toLowerCase()}`
+            }
+            onClick={() => (saved ? closePanel() : openPanel())}
+          >
+            <SlidersHorizontal size={14} />
+            {navigation ? (
+              <>
+                Your saved items <b>{savedList.length}</b>
+              </>
+            ) : (
+              PANEL_META[lastTool].chip
+            )}
+          </button>
+        )}
       </header>
       <div className="to-layout" data-layers={sidebar} data-saved={saved}>
         {saved && (
@@ -819,6 +877,15 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
           </aside>
         )}
         <div className="to-main">
+          {sidebar && (
+            // A click outside the open drawing list closes it (live app).
+            <button
+              type="button"
+              className="to-layers-backdrop"
+              aria-label="Close drawing files"
+              onClick={() => setSidebar(false)}
+            />
+          )}
           <div className="to-layers">
             <button
               className="to-layer-title"
@@ -990,6 +1057,13 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
           className="to-notice"
           data-kind={notice.kind}
           role={notice.kind === "error" ? "alert" : "status"}
+          title="Click to close"
+          onClick={() => {
+            setNotice(null);
+            setNoticeHover(false);
+          }}
+          onMouseEnter={() => setNoticeHover(true)}
+          onMouseLeave={() => setNoticeHover(false)}
         >
           {notice.text}
         </p>

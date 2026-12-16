@@ -6,6 +6,8 @@ const FONT = 13;
 const CHIP = 14;
 const CHIP_DX = 22;
 const CHIP_DY = -20;
+// The × answers within this radius (px), like the live app.
+const HIT = 12;
 
 /** One colour per room, spread by the golden angle (live app). */
 function roomColor(i: number) {
@@ -127,6 +129,12 @@ export function RoomOverlay({
                   onRemove(room.id!);
                 }}
               >
+                <circle
+                  className="to-remove-hit"
+                  cx={cx}
+                  cy={cy}
+                  r={HIT * px}
+                />
                 <circle cx={cx} cy={cy} r={(CHIP / 2 + 1) * px} />
                 <path
                   d={`M${cx - arm} ${cy - arm}L${cx + arm} ${cy + arm}M${cx + arm} ${cy - arm}L${cx - arm} ${cy + arm}`}

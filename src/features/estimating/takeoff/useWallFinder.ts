@@ -16,6 +16,7 @@ import {
 } from "./qtoStorage";
 import { wallRows } from "./wallSegments";
 import type { AnalyzeKind, Confirm, Notify } from "./useAutoCount";
+import type { ResultForm } from "./useSavedItems";
 
 type Point = { x: number; y: number };
 
@@ -41,7 +42,7 @@ export function useWallFinder({
   setLastKind: (kind: AnalyzeKind) => void;
   notify: Notify;
   confirm: Confirm;
-  showResult: (scroll: boolean) => void;
+  showResult: (scroll: boolean, form?: ResultForm) => void;
 }) {
   const [roi, setRoi] = useState<CommittedRoi | null>(null);
   const [result, setResult] = useState<WallResult | null>(null);
@@ -161,7 +162,7 @@ export function useWallFinder({
         setRoi(null);
         setLastKind("wallFinder");
         notify("success", "Wall segment added.");
-        showResult(true);
+        showResult(true, "add");
       } catch {
         if (current.current === forPath)
           notify("error", "Could not add wall segment.");

@@ -14,6 +14,7 @@ import {
   type MatchResult,
 } from "./qtoStorage";
 import type { AnalyzeKind, Confirm, Notify } from "./useAutoCount";
+import type { ResultForm } from "./useSavedItems";
 
 /**
  * Door Finder, as in the live app: box a region, Find Doors marks the doors in
@@ -36,7 +37,7 @@ export function useDoorFinder({
   setLastKind: (kind: AnalyzeKind) => void;
   notify: Notify;
   confirm: Confirm;
-  showResult: (scroll: boolean) => void;
+  showResult: (scroll: boolean, form?: ResultForm) => void;
 }) {
   const [roi, setRoi] = useState<CommittedRoi | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
@@ -101,7 +102,7 @@ export function useDoorFinder({
         setRoi(null);
         setLastKind("doorFinder");
         notify("success", "Door added.");
-        showResult(true);
+        showResult(true, "add");
       } catch {
         if (current.current === forPath) notify("error", "Could not add door.");
       } finally {

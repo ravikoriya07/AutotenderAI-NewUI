@@ -63,7 +63,9 @@ export async function postAutoCount(payload: {
     },
     config,
   );
-  return data ?? {};
+  // An empty reply is a failed analysis, like the live app.
+  if (data == null) throw new Error("Empty reply");
+  return data;
 }
 
 /** POST /auto_count/add — a symbol the detector missed, boxed by hand. */

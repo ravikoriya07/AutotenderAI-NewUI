@@ -10,9 +10,12 @@ body:has(.takeoff) .app-content > header {
 .takeoff {
   --to-line: #e5e3e3;
   --to-paper: #fff;
-  --to-muted: #797879;
+  --to-muted: #646364;
   --to-ink: #222126;
   --to-accent: #8028fc;
+  /* Filled accent under white text (kept dark enough for white text). */
+  --to-accent-fill: #8028fc;
+  --to-required: #dc2626;
   --to-soft: #f0e9ff;
   --to-panel: clamp(205px, 18vw, 280px);
   --to-drawer: clamp(215px, 20vw, 308px);
@@ -77,7 +80,7 @@ body:has(.takeoff) .app-content > header {
 }
 .to-saved-trigger b,
 .to-saved-list-head b {
-  background: var(--to-accent);
+  background: var(--to-accent-fill);
   color: white;
   font-size: 10px;
   min-width: 20px;
@@ -97,6 +100,12 @@ body:has(.takeoff) .app-content > header {
   background: #e9e8e5;
   box-shadow: inset 0 2px 6px #2c29221b;
   overflow: hidden;
+}
+/* Short screens (phone on its side): the take-off area fits the screen. */
+@media (max-height: 560px) {
+  .takeoff .to-layout {
+    min-height: 240px;
+  }
 }
 .to-main {
   position: absolute;
@@ -167,6 +176,21 @@ body:has(.takeoff) .app-content > header {
   text-align: center;
   color: var(--to-muted);
   font-size: 13px;
+}
+/* Open drawing list: a click anywhere else on the canvas closes it (live app). */
+.takeoff .to-layers-backdrop {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(20 18 24 / 0.04);
+  cursor: default;
+}
+@media (max-width: 779px) {
+  .takeoff .to-layers-backdrop {
+    background: rgb(20 18 24 / 0.06);
+  }
 }
 .to-layers {
   position: absolute;
@@ -323,7 +347,7 @@ body:has(.takeoff) .app-content > header {
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  background: #ff245e;
+  background: #e11d48;
   color: white;
   font: bold 8px/1 var(--font-sans);
 }
@@ -510,7 +534,7 @@ body:has(.takeoff) .app-content > header {
   font-weight: 650;
 }
 .to-save-button {
-  background: var(--to-accent);
+  background: var(--to-accent-fill);
   color: #fff;
 }
 .to-export {
@@ -574,7 +598,7 @@ body:has(.takeoff) .app-content > header {
   background: var(--to-soft);
 }
 .to-tools button[aria-pressed="true"] {
-  background: var(--to-accent);
+  background: var(--to-accent-fill);
   color: #fff;
 }
 .to-control {
@@ -595,6 +619,13 @@ body:has(.takeoff) .app-content > header {
   place-items: center;
   padding: 0 3px;
 }
+/* Touch screens: zoom buttons big enough for a finger. */
+@media (pointer: coarse), (max-width: 1240px) {
+  .to-control button {
+    min-height: 32px;
+    min-width: 32px;
+  }
+}
 .to-spacer {
   width: 1px;
   height: 15px;
@@ -612,7 +643,9 @@ body:has(.takeoff) .app-content > header {
   --to-muted: #b9b6bb;
   --to-ink: #f3f0f3;
   --to-soft: #383044;
-  --to-accent: #a260ff;
+  --to-accent: #b48cff;
+  --to-accent-fill: #7c3aed;
+  --to-required: #f87171;
 }
 .dark .to-layout {
   background: #3b3a37;
@@ -894,7 +927,11 @@ body:has(.takeoff) .app-content > header {
   pointer-events: auto;
   cursor: pointer;
 }
-.to-remove[data-removable="true"]:hover circle {
+.to-remove .to-remove-hit {
+  fill: transparent;
+  stroke: none;
+}
+.to-remove[data-removable="true"]:hover circle:not(.to-remove-hit) {
   fill: #fee2e2;
 }
 .to-remove:focus-visible {
@@ -1031,8 +1068,8 @@ body:has(.takeoff) .app-content > header {
 .to-panel-actions .to-primary {
   flex: 1;
   min-width: 0;
-  border-color: var(--to-accent);
-  background: var(--to-accent);
+  border-color: var(--to-accent-fill);
+  background: var(--to-accent-fill);
   color: #fff;
 }
 .to-primary span {
@@ -1104,6 +1141,9 @@ body:has(.takeoff) .app-content > header {
   font-size: 13px;
   font-weight: 550;
 }
+.to-notice {
+  cursor: pointer;
+}
 .to-notice[data-kind="error"] {
   border-left-color: #dc2626;
 }
@@ -1115,6 +1155,9 @@ body:has(.takeoff) .app-content > header {
   place-items: center;
   background: rgb(20 18 24 / 0.28);
   backdrop-filter: blur(2px);
+  /* Nothing under it scrolls or zooms while busy (live app). */
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 .to-busy > div {
   display: flex;
@@ -1205,7 +1248,7 @@ body:has(.takeoff) .app-content > header {
   text-transform: uppercase;
 }
 .to-field label span {
-  color: #dc2626;
+  color: var(--to-required);
 }
 .to-field input {
   width: 100%;
@@ -1230,7 +1273,7 @@ body:has(.takeoff) .app-content > header {
 }
 .to-field-error {
   margin: 0;
-  color: #dc2626;
+  color: var(--to-required);
   font-size: 12px;
 }
 .to-check input:disabled + span {

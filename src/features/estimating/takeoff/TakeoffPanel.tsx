@@ -128,17 +128,23 @@ export function ToolPanel({
 }) {
   const meta = PANEL_META[mode];
   const Icon = meta.icon;
+  const panelRef = useRef<HTMLElement>(null);
   const resultRef = useRef<HTMLElement>(null);
-  // A fresh result scrolls into view, like the live app.
+  // A fresh result goes to the top of the panel, like the live app. Only the
+  // panel scrolls, so the page around it never moves.
   useEffect(() => {
-    if (resultStamp)
-      resultRef.current?.scrollIntoView({
-        block: "nearest",
-        behavior: "smooth",
-      });
+    const panel = panelRef.current,
+      result = resultRef.current;
+    if (!resultStamp || !panel || !result) return;
+    const top =
+      result.getBoundingClientRect().top -
+      panel.getBoundingClientRect().top +
+      panel.scrollTop;
+    panel.scrollTo({ top, behavior: "smooth" });
   }, [resultStamp]);
   return (
     <aside
+      ref={panelRef}
       className="to-saved to-tool-panel"
       role="dialog"
       aria-label={`${meta.title} options`}

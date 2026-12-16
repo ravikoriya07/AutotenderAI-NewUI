@@ -56,7 +56,9 @@ export async function postAnalyzeFacade(payload: {
     },
     config,
   );
-  return data && typeof data === "object" ? data : {};
+  // An empty reply is a failed analysis, like the live app.
+  if (data == null) throw new Error("Empty reply");
+  return typeof data === "object" ? data : {};
 }
 
 /** POST /analyze_facade/add — a window drawn by hand as a box. */

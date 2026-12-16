@@ -26,7 +26,12 @@ export function FloorOverlay({
   /** A saved item tapped in Saved items: highlighted. */
   picked?: boolean;
 }) {
-  const regions = extractions.filter((e) => e.pageNumber === page);
+  const regions = (Array.isArray(extractions) ? extractions : []).filter(
+    (e) =>
+      e?.pageNumber === page &&
+      Number.isFinite(e.seedBackend?.x) &&
+      Number.isFinite(e.seedBackend?.y),
+  );
   const seeds = regions.map((e) => e.seedBackend);
   if (seed?.pageNumber === page) seeds.push(seed);
   if (!seeds.length) return null;
@@ -36,7 +41,7 @@ export function FloorOverlay({
       {regions.map((e) => {
         const s = e.seedBackend;
         const outline =
-          e.polygonRaw && e.polygonRaw.length >= 3
+          Array.isArray(e.polygonRaw) && e.polygonRaw.length >= 3
             ? floorOutline(e.polygonRaw, s)
             : null;
         const label = `${(Number.isFinite(e.areaM2) ? e.areaM2 : 0).toFixed(1)}m²`;

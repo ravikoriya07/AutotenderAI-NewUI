@@ -42,5 +42,7 @@ export async function postExtractFloor(payload: {
     },
     config,
   );
-  return data && typeof data === "object" ? data : {};
+  // An empty reply is a failed analysis, like the live app.
+  if (data == null) throw new Error("Empty reply");
+  return typeof data === "object" ? data : {};
 }

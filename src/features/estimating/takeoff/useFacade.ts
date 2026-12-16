@@ -16,6 +16,7 @@ import {
 } from "./qtoStorage";
 import { facadeWindowCount } from "./facadeWindows";
 import type { AnalyzeKind, Confirm, Notify } from "./useAutoCount";
+import type { ResultForm } from "./useSavedItems";
 
 /**
  * Facade, as in the live app: box a facade, Analyze Facade marks each window
@@ -39,7 +40,7 @@ export function useFacade({
   setLastKind: (kind: AnalyzeKind) => void;
   notify: Notify;
   confirm: Confirm;
-  showResult: (scroll: boolean) => void;
+  showResult: (scroll: boolean, form?: ResultForm) => void;
 }) {
   const [roi, setRoi] = useState<CommittedRoi | null>(null);
   const [result, setResult] = useState<FacadeResult | null>(null);
@@ -117,7 +118,7 @@ export function useFacade({
         // The live app left the card on the previous analysis here; show the windows.
         setLastKind("facade");
         notify("success", "Window added.");
-        showResult(true);
+        showResult(true, "add");
       } catch {
         if (current.current === forPath)
           notify("error", "Could not add window.");
@@ -216,6 +217,6 @@ export function useFacade({
     windowAreaText:
       windowArea != null && Number.isFinite(windowArea)
         ? `${windowArea.toFixed(2)} m²`
-        : "—",
+        : "— m²",
   };
 }

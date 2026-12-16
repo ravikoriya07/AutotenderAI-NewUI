@@ -18,6 +18,7 @@ import {
   type CommittedRoi,
   type MatchResult,
 } from "./qtoStorage";
+import type { ResultForm } from "./useSavedItems";
 
 /** Which analysis ran last on this drawing (the live app's `lastAnalyzeKind`). */
 export type AnalyzeKind =
@@ -62,7 +63,7 @@ export function useAutoCount({
   notify: Notify;
   confirm: Confirm;
   /** Show the result card (the live app's object data form); `scroll` after a run. */
-  showResult: (scroll: boolean) => void;
+  showResult: (scroll: boolean, form?: ResultForm) => void;
 }) {
   const [roi, setRoi] = useState<CommittedRoi | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
@@ -215,7 +216,7 @@ export function useAutoCount({
               setLastKind("autoCount");
             }
             notify("success", "Match added.");
-            showResult(true);
+            showResult(true, "add");
           } catch {
             if (current.current === forPath)
               notify("error", "Could not add match.");

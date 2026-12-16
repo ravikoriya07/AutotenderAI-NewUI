@@ -16,6 +16,7 @@ import {
 } from "./qtoStorage";
 import { roomRows } from "./roomPolygons";
 import type { AnalyzeKind, Confirm, Notify } from "./useAutoCount";
+import type { ResultForm } from "./useSavedItems";
 
 /**
  * Room Finder, as in the live app: box a region, Find Rooms fills each room
@@ -39,7 +40,7 @@ export function useRoomFinder({
   setLastKind: (kind: AnalyzeKind) => void;
   notify: Notify;
   confirm: Confirm;
-  showResult: (scroll: boolean) => void;
+  showResult: (scroll: boolean, form?: ResultForm) => void;
 }) {
   const [roi, setRoi] = useState<CommittedRoi | null>(null);
   const [result, setResult] = useState<RoomResult | null>(null);
@@ -115,7 +116,7 @@ export function useRoomFinder({
         setRoi(null);
         setLastKind("roomFinder");
         notify("success", "Room added.");
-        showResult(true);
+        showResult(true, "add");
       } catch {
         if (current.current === forPath) notify("error", "Could not add room.");
       } finally {
@@ -215,6 +216,6 @@ export function useRoomFinder({
     totalAreaText:
       totalArea != null && Number.isFinite(totalArea)
         ? `${totalArea.toFixed(2)} m²`
-        : "—",
+        : "— m²",
   };
 }

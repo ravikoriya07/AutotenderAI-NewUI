@@ -10,6 +10,13 @@ import {
 } from "./savedObjects";
 import type { Notify } from "./useAutoCount";
 
+/**
+ * What a result does to the save form, like the live app: a new analysis
+ * empties it and un-picks the saved item, Floor Area only empties it, an add
+ * (match, highlight, door, window, wall, room) keeps what was typed.
+ */
+export type ResultForm = "new" | "floor" | "add";
+
 /** What the last analysis gives a new saved item (the rest comes from the form). */
 export type SavedDraft = Pick<
   SavedObject,
@@ -60,24 +67,40 @@ export function useSavedItems({
     setErrors((e) => (e.objectName ? { ...e, objectName: undefined } : e));
   }, []);
 
-  /** A new result: empty form, nothing picked (live app). */
-  const resetForm = useCallback(() => {
+  /** Empty Object ID / name and their errors. */
+  const clearForm = useCallback(() => {
     setObjectIdState("");
     setObjectNameState("");
     setErrors({});
+  }, []);
+  /** A new result: empty form, nothing picked or open (live app). */
+  const resetForm = useCallback(() => {
+    clearForm();
     setPicked(null);
     setExpanded(null);
-  }, []);
+  }, [clearForm]);
 
+  /**
+   * Save the last analysis, checked in the live app's order: an open drawing,
+   * the form, a result to save, then a valid count (`invalid` is its message).
+   */
   const save = useCallback(
-    (draft: SavedDraft | null, nothing: string) => {
-      if (!jobId || !path || !draft) {
-        notify("error", nothing);
+    (draft: SavedDraft | null, nothing: string, invalid?: string) => {
+      if (!jobId || !path) {
+        notify("error", "Nothing to save. Run Analyze first.");
         return;
       }
       const errs = validateObjectForm(objectId, objectName);
       setErrors(errs);
       if (errs.objectId || errs.objectName) return;
+      if (!draft) {
+        notify("error", nothing);
+        return;
+      }
+      if (invalid) {
+        notify("error", invalid);
+        return;
+      }
       const entry: SavedObject = {
         v: 1,
         id: newSavedId(),
@@ -123,6 +146,7 @@ export function useSavedItems({
     setObjectName,
     errors,
     resetForm,
+    clearForm,
     save,
     clear,
     exportAll,
