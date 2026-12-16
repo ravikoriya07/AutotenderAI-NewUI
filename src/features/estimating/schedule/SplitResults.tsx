@@ -1,14 +1,21 @@
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import type { SowSplit } from "@/services/sowService";
 import { FullScheduleView } from "./FullScheduleView";
+import { useAllocationEdits } from "./useAllocationEdits";
 
 export function SplitResults({
+  jobId,
   split,
   onNewSplit,
+  onSplitChange,
 }: {
+  jobId: string;
   split: SowSplit;
   onNewSplit: () => void;
+  /** Called with the reloaded split after Apply changes. */
+  onSplitChange: (split: SowSplit) => void;
 }) {
+  const edits = useAllocationEdits(jobId, split, onSplitChange);
   const tradeCount = split.trades.length || split.pricingDocuments.length;
   const lineItems = split.pricingDocuments.reduce(
     (sum, doc) => sum + doc.lineCount,
@@ -35,7 +42,7 @@ export function SplitResults({
           Full Schedule
         </button>
       </nav>
-      <FullScheduleView split={split} />
+      <FullScheduleView jobId={jobId} split={split} edits={edits} />
     </>
   );
 }

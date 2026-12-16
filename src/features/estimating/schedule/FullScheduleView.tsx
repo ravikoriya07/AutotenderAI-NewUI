@@ -1,43 +1,108 @@
 import { Fragment, useState } from "react";
-import { FileText } from "lucide-react";
-import type {
-  SowScheduleItem,
-  SowSplit,
-  SowTrade,
+import { Check, Download, FileText, LoaderCircle } from "lucide-react";
+import {
+  downloadSowExport,
+  type SowScheduleItem,
+  type SowSplit,
 } from "@/services/sowService";
-
-const naIds = /^(N\/A|NA|NOT[_ ]APPLICABLE)$/i;
-
-/** True for the "N/A" trade, which has no overarching trade. Same rule as the old screen. */
-export function isNaTrade(tradeId: string, trades: SowTrade[]): boolean {
-  const id = tradeId.trim();
-  if (!id) return false;
-  if (naIds.test(id) || /^(NA|N\/A)[-_]/i.test(id)) return true;
-  const trade = trades.find((t) => t.id.trim() === id);
-  if (!trade) return false;
-  const label = trade.label.trim().toUpperCase();
-  return (
-    naIds.test(trade.id.trim()) ||
-    label === "N/A" ||
-    label === "NA" ||
-    /^N\/A(\s*[-—–]|$)/.test(label) ||
-    label.startsWith("NOT APPLICABLE")
-  );
-}
-
-function overarchingText(item: SowScheduleItem, trades: SowTrade[]): string {
-  if (isNaTrade(item.tradeId, trades)) return "N/A";
-  const choices = trades.find((t) => t.id === item.tradeId)?.overarchingTrades;
-  return choices?.includes(item.overarchingTrade) ? item.overarchingTrade : "-";
-}
+import {
+  isNaTrade,
+  overarchingChoices,
+  type AllocationEdits,
+} from "./useAllocationEdits";
 
 const show = (value: string) => value || "-";
 
-export function FullScheduleView({ split }: { split: SowSplit }) {
+function OverarchingSelect({
+  item,
+  split,
+  edits,
+}: {
+  item: SowScheduleItem;
+  split: SowSplit;
+  edits: AllocationEdits;
+}) {
+  const { tradeId, overarching } = edits.rowValues(item);
+  const label = "Overarching trade for " + show(item.ref);
+  if (isNaTrade(tradeId, split.trades))
+    return (
+      <select aria-label={label} disabled value="N/A" title="N/A">
+        <option value="N/A">N/A</option>
+      </select>
+    );
+  const choices = overarchingChoices(tradeId, split.trades);
+  if (!choices.length)
+    return (
+      <select aria-label={label} disabled value="">
+        <option value="">-</option>
+      </select>
+    );
+  return (
+    <select
+      aria-label={label}
+      value={overarching}
+      title={overarching}
+      onChange={(e) => edits.changeOverarching(item, e.target.value)}
+    >
+      {!overarching && (
+        <option value="" disabled>
+          Select
+        </option>
+      )}
+      {choices.map((name) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function TradeSelect({
+  item,
+  split,
+  edits,
+}: {
+  item: SowScheduleItem;
+  split: SowSplit;
+  edits: AllocationEdits;
+}) {
+  const { tradeId } = edits.rowValues(item);
+  const known = split.trades.some((t) => t.id === tradeId);
+  return (
+    <select
+      aria-label={"Trade allocation for " + show(item.ref)}
+      className={tradeId === "unallocated" ? "sow-unallocated" : undefined}
+      value={tradeId}
+      onChange={(e) => edits.changeTrade(item, e.target.value)}
+    >
+      {!known && (
+        <option value={tradeId} hidden>
+          {show(item.tradeLabel)}
+        </option>
+      )}
+      {split.trades.map((t) => (
+        <option key={t.id} value={t.id}>
+          {t.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function FullScheduleView({
+  jobId,
+  split,
+  edits,
+}: {
+  jobId: string;
+  split: SowSplit;
+  edits: AllocationEdits;
+}) {
   const [sheetName, setSheetName] = useState(split.sheets[0]?.name ?? "");
+  const [exporting, setExporting] = useState(false);
   const sheet =
     split.sheets.find((s) => s.name === sheetName) ?? split.sheets[0];
-  const tradeLabel = new Map(split.trades.map((t) => [t.id, t.label]));
 
   // Sort by reference, then group by section in order of first appearance, as before.
   const sorted = [...(sheet?.items ?? [])].sort((a, b) =>
@@ -52,6 +117,22 @@ export function FullScheduleView({ split }: { split: SowSplit }) {
   const ordered = [...sections.values()].flat();
   const unallocated = ordered.filter((i) => i.tradeId === "unallocated").length;
   const hasMatch = ordered.some((i) => i.match);
+  const canChange = edits.pending > 0 && !edits.applying;
+
+  async function exportSchedule() {
+    setExporting(true);
+    edits.setNotice(null);
+    try {
+      await downloadSowExport(jobId, "schedule");
+    } catch (err) {
+      edits.setNotice({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Download failed.",
+      });
+    } finally {
+      setExporting(false);
+    }
+  }
 
   if (!sheet || !sorted.length)
     return (
@@ -64,8 +145,36 @@ export function FullScheduleView({ split }: { split: SowSplit }) {
       </div>
     );
 
+  const changeButtons = (
+    <>
+      <button disabled={!canChange} onClick={edits.discard}>
+        Discard
+      </button>
+      <button
+        className="sow-primary"
+        disabled={!canChange}
+        onClick={() => void edits.apply()}
+      >
+        {edits.applying ? (
+          <>
+            <LoaderCircle
+              size={13}
+              className="animate-spin"
+              aria-hidden="true"
+            />{" "}
+            Applying…
+          </>
+        ) : (
+          <>
+            <Check size={13} /> Apply changes
+          </>
+        )}
+      </button>
+    </>
+  );
+
   return (
-    <div className="sow-content">
+    <div className="sow-content sow-full-schedule">
       {split.sheets.length > 0 && (
         <div className="sow-sheets" role="group" aria-label="Sheets">
           <span>Sheet</span>
@@ -109,6 +218,35 @@ export function FullScheduleView({ split }: { split: SowSplit }) {
           </span>
         )}
       </div>
+      <div className="sow-actions sow-toolbar sow-schedule-toolbar">
+        <span className="sow-hint">Change any dropdown to reassign</span>
+        {changeButtons}
+        <button disabled={exporting} onClick={() => void exportSchedule()}>
+          {exporting ? (
+            <>
+              <LoaderCircle
+                size={13}
+                className="animate-spin"
+                aria-hidden="true"
+              />{" "}
+              Downloading…
+            </>
+          ) : (
+            <>
+              <Download size={13} /> Export
+            </>
+          )}
+        </button>
+      </div>
+      {edits.notice && (
+        <p
+          className={"sow-apply-notice " + edits.notice.kind}
+          role={edits.notice.kind === "error" ? "alert" : "status"}
+        >
+          <span aria-hidden="true">●</span>
+          {edits.notice.text}
+        </p>
+      )}
       <div className="sow-scroll">
         <table className="sow-api-table">
           <thead>
@@ -155,9 +293,12 @@ export function FullScheduleView({ split }: { split: SowSplit }) {
                   <td data-label="Shared">
                     <input
                       type="checkbox"
-                      disabled
-                      checked={Boolean(item.sharedItemId)}
-                      aria-label={"Shared item " + item.ref}
+                      title="Shared item"
+                      checked={edits.rowValues(item).shared}
+                      onChange={(e) =>
+                        edits.changeShared(item, e.target.checked)
+                      }
+                      aria-label={"Mark " + show(item.ref) + " as shared"}
                     />
                   </td>
                   <td data-label="Ref">{show(item.ref)}</td>
@@ -165,18 +306,14 @@ export function FullScheduleView({ split }: { split: SowSplit }) {
                   <td data-label="Quantity">{show(item.qty)}</td>
                   <td data-label="Unit">{show(item.unit)}</td>
                   <td data-label="Overarching trade">
-                    {overarchingText(item, split.trades)}
+                    <OverarchingSelect
+                      item={item}
+                      split={split}
+                      edits={edits}
+                    />
                   </td>
-                  <td
-                    data-label="Trade allocation"
-                    className={
-                      item.tradeId === "unallocated"
-                        ? "sow-unallocated"
-                        : undefined
-                    }
-                  >
-                    {tradeLabel.get(item.tradeId) ??
-                      show(item.tradeLabel || item.tradeId)}
+                  <td data-label="Trade allocation">
+                    <TradeSelect item={item} split={split} edits={edits} />
                   </td>
                 </tr>
               </Fragment>
@@ -184,6 +321,19 @@ export function FullScheduleView({ split }: { split: SowSplit }) {
           </tbody>
         </table>
       </div>
+      {canChange && (
+        <div
+          className="sow-change-bar"
+          role="group"
+          aria-label="Pending changes"
+        >
+          <strong>
+            {edits.pending} change{edits.pending === 1 ? "" : "s"} pending
+          </strong>
+          <span>Changes will update trade documents when applied</span>
+          {changeButtons}
+        </div>
+      )}
     </div>
   );
 }

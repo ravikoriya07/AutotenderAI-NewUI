@@ -599,3 +599,153 @@ export async function submitSowSplit(
     );
   return split;
 }
+
+/** item_key -> new value. */
+export type SowAllocationChanges = Record<string, string>;
+
+export type SowAllocationsRequest = {
+  changes?: SowAllocationChanges;
+  overarching_changes?: SowAllocationChanges;
+  /** item_key -> true to tick a row "Shared", false to untick it. */
+  shared_changes?: Record<string, boolean>;
+};
+
+export type SowAllocationsResult = {
+  /** Split from the PATCH response, used when the reload fails. */
+  split: SowSplit | null;
+  /** False when the server ignored shared_changes (older backends). */
+  sharedSaved: boolean;
+};
+
+/** Saves Full Schedule trade, overarching and Shared changes. PATCH /sow/allocations/:job_id */
+export async function patchSowAllocations(
+  jobId: string,
+  request: SowAllocationsRequest,
+  signal?: AbortSignal,
+): Promise<SowAllocationsResult> {
+  const body: SowAllocationsRequest = {};
+  const changes = Object.entries(request.changes ?? {}).filter(([, v]) =>
+    v.trim(),
+  );
+  const overarching = Object.entries(request.overarching_changes ?? {}).filter(
+    ([, v]) => v.trim(),
+  );
+  const shared = Object.entries(request.shared_changes ?? {}).filter(([key]) =>
+    key.trim(),
+  );
+  if (changes.length) body.changes = Object.fromEntries(changes);
+  if (overarching.length)
+    body.overarching_changes = Object.fromEntries(overarching);
+  if (shared.length) body.shared_changes = Object.fromEntries(shared);
+  if (!changes.length && !overarching.length && !shared.length)
+    throw new Error("No allocation changes to apply.");
+  let data: unknown;
+  try {
+    ({ data } = await apiClient.patch<unknown>(
+      jobPath("/sow/allocations", jobId),
+      body,
+      { skipGlobalLoader: true, signal } as SowRequestConfig,
+    ));
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new Error(
+      sowErrorMessage(err, "Failed to apply allocation changes."),
+    );
+  }
+  return {
+    split: toSowSplit(data),
+    sharedSaved:
+      !body.shared_changes || Array.isArray(record(data).shared_changed),
+  };
+}
+
+export type SowDownloadType = "schedule" | "trade" | "all" | "shared";
+
+const downloadNames: Record<Exclude<SowDownloadType, "trade">, string> = {
+  all: "Trade_Pricing_Documents.zip",
+  shared: "Shared_Items_Schedule.xlsx",
+  schedule: "Full_Schedule.xlsx",
+};
+
+function tradeDownloadName(tradeId: string): string {
+  const name = tradeId.replace(/^overarching:/i, "");
+  return (
+    (name
+      .replace(/[^\w\s-]+/g, "")
+      .trim()
+      .replace(/\s+/g, "_") || "Trade") + "_Pricing.xlsx"
+  );
+}
+
+/** Reads filename* or filename from Content-Disposition. */
+function attachmentName(header: unknown): string | null {
+  if (typeof header !== "string") return null;
+  const star = /filename\*=\s*[^\s;]+''\s*([^;\r\n]+)/i.exec(header)?.[1];
+  if (star) {
+    const raw = star.trim().replace(/^["']|["']$/g, "");
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  const quoted = /filename="((?:[^"\\]|\\.)*)"/i.exec(header)?.[1];
+  if (quoted) return quoted.replace(/\\"/g, '"');
+  const plain = /filename=([^;\r\n]+)/i.exec(header)?.[1];
+  return plain ? plain.trim().replace(/^["']|["']$/g, "") : null;
+}
+
+/** A JSON error the server sent in place of the file, or null. */
+async function blobError(blob: unknown): Promise<string | null> {
+  if (!(blob instanceof Blob) || !blob.size || blob.size > 65536) return null;
+  try {
+    const textBody = await blob.text();
+    if (!blob.type.includes("json") && !textBody.startsWith("{")) return null;
+    const body = record(JSON.parse(textBody));
+    for (const key of ["message", "error", "detail"])
+      if (typeof body[key] === "string" && text(body[key]))
+        return text(body[key]);
+  } catch {
+    /* not JSON */
+  }
+  return null;
+}
+
+/** Downloads an export file and saves it in the browser. GET /sow/download/:job_id */
+export async function downloadSowExport(
+  jobId: string,
+  type: SowDownloadType,
+  tradeId?: string,
+): Promise<void> {
+  const trade = tradeId?.trim() ?? "";
+  if (type === "trade" && !trade)
+    throw new Error("A trade must be selected before downloading.");
+  let response;
+  try {
+    response = await apiClient.get<Blob>(jobPath("/sow/download", jobId), {
+      skipGlobalLoader: true,
+      responseType: "blob",
+      params: type === "trade" ? { type, trade_id: trade } : { type },
+    } as SowRequestConfig);
+  } catch (err) {
+    const message = axios.isAxiosError(err)
+      ? await blobError(err.response?.data)
+      : null;
+    throw new Error(message ?? sowErrorMessage(err, "Download failed"));
+  }
+  const blob = response.data;
+  if (!blob.size) throw new Error("Download failed: file is empty.");
+  const error = await blobError(blob);
+  if (error) throw new Error(error);
+  const name =
+    attachmentName(response.headers["content-disposition"]) ??
+    (type === "trade" ? tradeDownloadName(trade) : downloadNames[type]);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

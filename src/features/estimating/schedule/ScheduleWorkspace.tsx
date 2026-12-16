@@ -1074,7 +1074,13 @@ export default function ScheduleWorkspace({
               finished={saved.phase === "finishing"}
             />
           ) : split ? (
-            <SplitResults key={runCount} split={split} onNewSplit={newSplit} />
+            <SplitResults
+              key={runCount}
+              jobId={id}
+              split={split}
+              onNewSplit={newSplit}
+              onSplitChange={setSplitOverride}
+            />
           ) : (
             <>
               {rows.length > 0 && (
