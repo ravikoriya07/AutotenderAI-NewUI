@@ -198,7 +198,7 @@ export function EditSharedDialog({
       }
     >
       <label>
-        Overarching trade
+        Overarching Trade
         {na || !choices.length ? (
           <select disabled value={na ? "N/A" : ""}>
             <option value={na ? "N/A" : ""}>{na ? "N/A" : "-"}</option>
@@ -223,7 +223,7 @@ export function EditSharedDialog({
         )}
       </label>
       <label>
-        Trade allocation
+        Trade Allocation
         <select
           value={tradeId}
           disabled={saving}
@@ -303,10 +303,9 @@ export function AddTradeDialog({
     setSaving(true);
     setError("");
     const message = await onSave(trade, scope, note.trim());
-    if (message) {
-      setError(message);
-      setSaving(false);
-    }
+    // On success the dialog closes; otherwise the form opens again, as before.
+    setError(message);
+    setSaving(false);
   }
 
   return (

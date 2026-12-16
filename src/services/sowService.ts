@@ -1028,9 +1028,12 @@ export async function submitSowRevision(
       throw new Error(
         sowErrorMessage(err, "Please upload a valid .xlsx file."),
       );
+    const message = sowErrorMessage(err, "Revision compare failed");
     throw new Error(
       (status && revisionErrors[status]) ||
-        sowErrorMessage(err, "Revision compare failed"),
+        (message.startsWith("Revision compare failed")
+          ? message + "."
+          : message),
     );
   }
   const diff = toRevisionDiff(record(data).revision_diff);

@@ -394,6 +394,12 @@ export default function ScheduleWorkspace({
     setRevisionError("");
     setRevision(file);
   }
+  /** Old 409 Reload: loads the saved split again behind the loading screen, then opens Full Schedule. */
+  function reloadSaved() {
+    setSplitOverride(undefined);
+    saved.reload();
+    setRunCount((n) => n + 1);
+  }
   /** Old resetSplit: clears the upload, supporting uploads, template and revised file; keeps the options and EMS pick. */
   function newSplit() {
     workbook.clearTemplate();
@@ -843,11 +849,13 @@ export default function ScheduleWorkspace({
               />
             )
           )}
-          {split && !loadingSaved && (
-            // Kept (hidden) while a new split runs, so the open sheet, document and edits stay, as before.
+          {split && (
+            // Kept (hidden) while a split runs or reloads, so the open sheet, document and edits stay, as before.
             <div
               className="sow-results-body"
-              style={{ display: splitRun ? "none" : "contents" }}
+              style={{
+                display: splitRun || loadingSaved ? "none" : "contents",
+              }}
             >
               <SplitResults
                 jobId={id}
@@ -859,6 +867,7 @@ export default function ScheduleWorkspace({
                 onRevisedFile={pickRevision}
                 workbook={workbook}
                 runCount={runCount}
+                onReload={reloadSaved}
               />
             </div>
           )}

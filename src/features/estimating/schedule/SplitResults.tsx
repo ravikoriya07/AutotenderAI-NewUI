@@ -41,6 +41,7 @@ export function SplitResults({
   onRevisedFile,
   workbook,
   runCount,
+  onReload,
 }: {
   jobId: string;
   split: SowSplit;
@@ -54,6 +55,8 @@ export function SplitResults({
   workbook: WorkbookForm;
   /** Goes up each time a split run finishes; the view goes back to Full Schedule, as before. */
   runCount: number;
+  /** Loads the saved split again with the loading screen, as the old Reload did. */
+  onReload: () => void;
 }) {
   const edits = useAllocationEdits(jobId, split, onSplitChange);
   const { setNotice } = edits;
@@ -75,35 +78,49 @@ export function SplitResults({
   const activeId = split.pricingDocuments.some((d) => d.id === picked)
     ? picked
     : (split.pricingDocuments[0]?.id ?? "");
-  // A compare result shows until the split is loaded again, which brings its own revision_diff.
+  // A compare result shows until the schedule is loaded again, which brings its own
+  // revision_diff. Shared-item changes keep the same sheets, so the result stays, as before.
   const [compared, setCompared] = useState<{
-    split: SowSplit;
+    sheets: SowSplit["sheets"];
     diff: SowRevisionDiff;
   } | null>(null);
   const diff =
-    compared?.split === split
+    compared?.sheets === split.sheets
       ? compared.diff
       : toRevisionDiff(split.revisionDiff);
   const changes = revisionChangeCount(diff);
+  const latest = useRef(split);
+  useEffect(() => {
+    latest.current = split;
+  }, [split]);
+  // Kept here so leaving the tab mid-compare keeps the button locked, as before.
+  const [comparing, setComparing] = useState(false);
 
-  async function compare(): Promise<string> {
-    if (!revisedFile) return "Upload a revised schedule (.xlsx) first.";
+  async function compare() {
+    if (comparing || !revisedFile) return;
+    setComparing(true);
+    setNotice(null);
     onRevisedFile(revisedFile);
     try {
       const next = await submitSowRevision(jobId, revisedFile);
-      setCompared({ split, diff: next });
+      setCompared({ sheets: latest.current.sheets, diff: next });
+      setView("Revision Diff");
       const found = revisionChangeCount(next);
-      edits.setNotice({
+      setNotice({
         kind: "success",
         text: found
           ? `${found} change${found === 1 ? "" : "s"} found in the revised schedule.`
           : "No changes found in the revised schedule.",
       });
-      return "";
     } catch (err) {
-      return err instanceof Error && err.message
-        ? err.message
-        : "Revision compare failed. Please try again.";
+      onRevisedFile(
+        revisedFile,
+        err instanceof Error && err.message
+          ? err.message
+          : "Revision compare failed. Please try again.",
+      );
+    } finally {
+      setComparing(false);
     }
   }
 
@@ -187,7 +204,8 @@ export function SplitResults({
           file={revisedFile}
           fileError={revisedFileError}
           onFile={onRevisedFile}
-          onCompare={compare}
+          comparing={comparing}
+          onCompare={() => void compare()}
           edits={edits}
         />
       ) : view === "Shared Items" ? (
@@ -196,7 +214,7 @@ export function SplitResults({
           split={split}
           edits={edits}
           onSplitChange={onSplitChange}
-          onReloaded={() => setView("Full Schedule")}
+          onReload={onReload}
         />
       ) : (
         <TradeDocumentsView

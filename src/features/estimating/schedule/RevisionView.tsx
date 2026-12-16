@@ -173,6 +173,7 @@ export function RevisionView({
   file,
   fileError,
   onFile,
+  comparing,
   onCompare,
   edits,
 }: {
@@ -181,22 +182,14 @@ export function RevisionView({
   fileError: string;
   /** Sets or clears the revised schedule, shared with sidebar step 5. */
   onFile: (file: File | undefined, error?: string) => void;
-  /** Runs POST /sow/revision; resolves to an error message, or "". */
-  onCompare: () => Promise<string>;
+  /** True while POST /sow/revision runs; kept by SplitResults across tab changes. */
+  comparing: boolean;
+  /** Runs POST /sow/revision; errors show under the file. */
+  onCompare: () => void;
   edits: AllocationEdits;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [comparing, setComparing] = useState(false);
   const [dragging, setDragging] = useState(false);
-
-  async function compare() {
-    if (comparing || !file) return;
-    setComparing(true);
-    edits.setNotice(null);
-    const error = await onCompare();
-    if (error) onFile(file, error);
-    setComparing(false);
-  }
 
   const title =
     diff?.revisionTitle ||
@@ -268,7 +261,7 @@ export function RevisionView({
             type="button"
             className="sow-primary"
             disabled={!file || comparing}
-            onClick={() => void compare()}
+            onClick={onCompare}
           >
             {comparing ? (
               <>

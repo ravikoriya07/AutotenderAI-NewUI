@@ -30,6 +30,11 @@ function sequence(item: SowSharedItem) {
 const itemName = (item: SowSharedItem) =>
   item.displayName || item.desc || item.ref || "this shared item";
 
+/** A 409, or an error whose message mentions 409, as the old screen checked. */
+const isConflict = (err: unknown) =>
+  (err instanceof SowRequestError && err.status === 409) ||
+  (err instanceof Error && err.message.includes("409"));
+
 /** Applies a shared-item PATCH result: replace, add, or drop the card. */
 function withSharedItem(
   split: SowSplit,
@@ -52,14 +57,14 @@ export function SharedItemsView({
   split,
   edits,
   onSplitChange,
-  onReloaded,
+  onReload,
 }: {
   jobId: string;
   split: SowSplit;
   edits: AllocationEdits;
   onSplitChange: (split: SowSplit) => void;
-  /** Called after a reload from the server, which opens Full Schedule as before. */
-  onReloaded: () => void;
+  /** Loads the saved split again with the loading screen, then opens Full Schedule, as before. */
+  onReload: () => void;
 }) {
   const [prompt, setPrompt] = useState<
     (Prompt & { resolve: (ok: boolean) => void }) | null
@@ -84,21 +89,6 @@ export function SharedItemsView({
     split.trades.find((t) => t.label === trade.trade)?.id ||
     "";
 
-  async function reload() {
-    try {
-      const next = await fetchSavedSowSplit(jobId);
-      if (next) {
-        onSplitChange(next);
-        onReloaded();
-      }
-    } catch {
-      edits.setNotice({
-        kind: "error",
-        text: "Could not reload the schedule.",
-      });
-    }
-  }
-
   async function conflict() {
     const ok = await ask({
       title: "Shared Item Updated",
@@ -106,7 +96,7 @@ export function SharedItemsView({
       confirmText: "Reload",
       cancelText: "Cancel",
     });
-    if (ok) await reload();
+    if (ok) onReload();
   }
 
   /** Runs one shared-item change at a time, like the old screen. */
@@ -128,8 +118,7 @@ export function SharedItemsView({
       onSplitChange(withSharedItem(latest.current, item.id, next));
       if (success) edits.setNotice({ kind: "success", text: success });
     } catch (err) {
-      if (err instanceof SowRequestError && err.status === 409)
-        await conflict();
+      if (isConflict(err)) await conflict();
       else await tell(failTitle, err instanceof Error ? err.message : failText);
     } finally {
       busyRef.current = false;
@@ -226,8 +215,10 @@ export function SharedItemsView({
     note: string,
   ): Promise<string> {
     if (busyRef.current) return "";
-    if (item.trades.some((t) => !idOf(t)))
-      return "Cannot add trade: an attached trade is missing its id.";
+    if (item.trades.some((t) => !idOf(t))) {
+      await tell("Cannot add trade", "An attached trade is missing its id.");
+      return "";
+    }
     const added: SowSharedTradeUpdate = { trade_id: trade.id, scope };
     if (note) added.note = note;
     const trades = [...item.trades.map((t) => payload(t, t.lead)), added];
@@ -242,15 +233,20 @@ export function SharedItemsView({
       onSplitChange(withSharedItem(latest.current, item.id, next));
       return "";
     } catch (err) {
-      if (err instanceof SowRequestError && err.status === 409) {
+      if (isConflict(err)) {
         setAdding(null);
         busyRef.current = false;
         await conflict();
         return "";
       }
-      return err instanceof Error && err.message
-        ? err.message
-        : "Could not add this trade.";
+      // As before, a popup; the form opens again for another try.
+      await tell(
+        "Could not add trade",
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not add this trade.",
+      );
+      return "";
     } finally {
       busyRef.current = false;
     }
