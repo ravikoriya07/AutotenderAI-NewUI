@@ -45,6 +45,9 @@ import { exportWorkbook, bookOptions } from "./workbook";
 import { TradePreview } from "./TradePreview";
 import { useSowProject } from "./useSowProject";
 import { SupportingDocsDialog } from "./SupportingDocsDialog";
+import { useSavedSplit } from "./useSavedSplit";
+import { SplitProgress } from "./SplitProgress";
+import { SplitResults } from "./SplitResults";
 import "./schedule.css";
 const tabs = [
   "Full Schedule",
@@ -138,6 +141,7 @@ export default function ScheduleWorkspace({
   const [rows, setRows] = useState<ScheduleRow[]>(base),
     [tab, setTab] = useState<(typeof tabs)[number]>("Full Schedule");
   const sowProject = useSowProject(id);
+  const saved = useSavedSplit(id);
   const projectFiles = sowProject.project?.files ?? [];
   const supporting = sowProject.supporting;
   const [source, setSource] = useState<File>(),
@@ -185,7 +189,8 @@ export default function ScheduleWorkspace({
     observer.observe(workspace.current);
     return () => observer.disconnect();
   }, []);
-  const setup = setupChoice ?? (!compact || !rows.length);
+  const hasResults = rows.length > 0 || Boolean(saved.split);
+  const setup = setupChoice ?? (!compact || !hasResults);
   function toggleSetup() {
     setSetupChoice(!setup);
   }
@@ -635,7 +640,7 @@ export default function ScheduleWorkspace({
           <span title={title}>{title}</span>
         </div>
       </header>
-      {compact && rows.length > 0 && (
+      {compact && hasResults && (
         <button
           className="sow-setup-switch"
           aria-expanded={setup}
@@ -758,7 +763,8 @@ export default function ScheduleWorkspace({
               !supporting && !supportingCount
                 ? "Loading…"
                 : supportingCount
-                  ? supportingCount + (supportingCount === 1 ? " file" : " files")
+                  ? supportingCount +
+                    (supportingCount === 1 ? " file" : " files")
                   : "Optional"
             }
           >
@@ -911,778 +917,818 @@ export default function ScheduleWorkspace({
             </button>
           </div>
         </aside>
-        <div className={"sow-results" + (!rows.length ? " sow-empty" : "")}>
-          {rows.length > 0 && (
-            <div className="sow-result-head">
-              <div>
-                <h3>Trade split</h3>
-                <small>
-                  {rows.length.toLocaleString("en-GB")} line items ·{" "}
-                  {trades.length} packages
-                </small>
-              </div>
-              {!compact && (
-                <button
-                  aria-expanded={setup}
-                  aria-controls="sow-inputs"
-                  onClick={toggleSetup}
-                >
-                  <PanelLeft size={14} />
-                  {setup ? "Hide setup" : "Split settings"}
-                </button>
-              )}
-              <button
-                onClick={() =>
-                  void downloadPackages(project, rows).catch(() =>
-                    tell("Could not create trade documents."),
-                  )
-                }
-              >
-                <Download size={14} /> Download trade packages
-              </button>
-              <button
-                disabled={dirty || !trades.some((t) => t !== "Unassigned")}
-                title={
-                  dirty
-                    ? "Apply changes before creating enquiry drafts"
-                    : "Create enquiry drafts for the selected project"
-                }
-                onClick={() => {
-                  try {
-                    const n = makeEnquiries(id, title, trades);
-                    const notice = n
-                      ? n + " enquiry drafts created in Enquiry Management."
-                      : "Enquiry drafts already exist for these trades.";
-                    setDraftNotice(notice);
-                    tell(notice);
-                  } catch {
-                    tell("Could not create enquiries.");
-                  }
-                }}
-              >
-                <Send size={14} /> Create enquiry drafts
-              </button>
-            </div>
-          )}
-          {message && (
-            <p role="status">
-              <span aria-hidden="true">●</span>
-              {message}
-              {message === draftNotice && !dirty && (
-                <button className="sow-open-ems" onClick={openEnquiries}>
-                  Open Enquiry Management <ArrowUpRight size={13} />
-                </button>
-              )}
-            </p>
-          )}
-          {(rows.length > 0 || tab === "Compliance Check") && (
+        <div className={"sow-results" + (!hasResults ? " sow-empty" : "")}>
+          {saved.phase !== "ready" ? (
+            <SplitProgress
+              label="Loading saved trade split…"
+              speed="fast"
+              finished={saved.phase === "finishing"}
+            />
+          ) : saved.split ? (
+            <SplitResults
+              split={saved.split}
+              compact={compact}
+              setup={setup}
+              onToggleSetup={toggleSetup}
+            />
+          ) : (
             <>
-              <label className="sow-view-picker">
-                <span>Schedule view</span>
-                <select
-                  aria-label="Schedule view"
-                  value={tab}
-                  onChange={(e) => switchTab(e.target.value as typeof tab)}
-                >
-                  {tabs.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-              </label>
-              <nav aria-label="Schedule views">
-                {tabs.map((t, i) => {
-                  const Icon = tabIcons[i];
-                  return (
-                    <button
-                      key={t}
-                      aria-pressed={tab === t}
-                      onClick={() => switchTab(t)}
-                    >
-                      <Icon size={15} />
-                      {t}
-                      {t === "Shared Items" && shared.length > 0 && (
-                        <small>{shared.length}</small>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-            </>
-          )}
-          {rows.length > 0 && (
-            <div className="sow-metrics">
-              {metrics.map(({ label, value, icon: Icon, tone, view }) => (
-                <button
-                  key={label}
-                  className={"sow-metric " + tone}
-                  aria-label={"View " + label.toLowerCase()}
-                  onClick={() => {
-                    switchTab(view);
-                    setReview(label === "To review");
-                  }}
-                >
-                  <span className="sow-metric-icon">
-                    <Icon size={17} />
-                  </span>
-                  <span className="sow-metric-number">
-                    {value.toLocaleString("en-GB")}
-                  </span>
-                  <span>{label}</span>
-                  <ArrowUpRight size={13} className="sow-metric-arrow" />
-                </button>
-              ))}
-            </div>
-          )}
-          {tab === "Compliance Check" ? (
-            <div className="sow-content">
-              <h3>Check scope against the tender documents</h3>
-              <p>
-                Compare specification clauses and drawing references in both
-                directions. Review a flagged reference against its source before
-                treating it as missing.
-              </p>
-              <div className="sow-actions">
-                <button
-                  onClick={() => {
-                    setSetupChoice(true);
-                    requestAnimationFrame(() => {
-                      const section = document.getElementById("sow-supporting");
-                      if (section instanceof HTMLDetailsElement) {
-                        section.open = true;
-                        section.scrollIntoView({ block: "nearest" });
-                      }
-                    });
-                  }}
-                >
-                  Select supporting documents
-                </button>
-                <button
-                  className="sow-primary"
-                  disabled={
-                    busy || !evidence.length || (!rows.length && !source)
-                  }
-                  onClick={() => void checkDocuments()}
-                >
-                  Run compliance check
-                </button>
-              </div>
-              {report && (
-                <>
-                  <p>
-                    {report.checked} documents read · {report.matched} matching
-                    references · {report.findings.length} to review
-                  </p>
-                  {report.unreadable.map((n) => (
-                    <p key={n}>Could not read {n}</p>
-                  ))}
-                  <div className="sow-groups">
-                    {(
-                      [
-                        "Document to schedule",
-                        "Schedule to documents",
-                        "Document review",
-                      ] as const
-                    ).map((g) => {
-                      const items = report.findings.filter(
-                        (f) => f.group === g,
-                      );
-                      return (
-                        <details key={g} open={items.length > 0}>
-                          <summary>
-                            {g}
-                            <b>{items.length}</b>
-                          </summary>
-                          {items.map((f, i) => (
-                            <article key={i}>
-                              <strong>{f.reference}</strong>
-                              <small>{f.source}</small>
-                              <p>{f.extract}</p>
-                            </article>
-                          ))}
-                        </details>
-                      );
-                    })}
+              {rows.length > 0 && (
+                <div className="sow-result-head">
+                  <div>
+                    <h3>Trade split</h3>
+                    <small>
+                      {rows.length.toLocaleString("en-GB")} line items ·{" "}
+                      {trades.length} packages
+                    </small>
                   </div>
+                  {!compact && (
+                    <button
+                      aria-expanded={setup}
+                      aria-controls="sow-inputs"
+                      onClick={toggleSetup}
+                    >
+                      <PanelLeft size={14} />
+                      {setup ? "Hide setup" : "Split settings"}
+                    </button>
+                  )}
                   <button
                     onClick={() =>
-                      downloadReport(project + " - Compliance check", [
-                        ["Direction", "Reference", "Source", "Extract"],
-                        ...report.findings.map((f) => [
-                          f.group,
-                          f.reference,
-                          f.source,
-                          f.extract,
-                        ]),
-                        ...report.unreadable.map((n) => [
-                          "Unreadable",
-                          "",
-                          n,
-                          "",
-                        ]),
-                      ])
-                    }
-                  >
-                    Export check report
-                  </button>
-                </>
-              )}
-            </div>
-          ) : tab === "Revision Diff" ? (
-            <div key={tab} className="sow-content">
-              <label>
-                Upload revised schedule
-                <input
-                  type="file"
-                  accept=".xlsx,.csv,.tsv,.pdf,.docx"
-                  onChange={(e) => {
-                    setRevision(e.target.files?.[0]);
-                    setDelta(null);
-                    setRevisionRows(null);
-                  }}
-                />
-              </label>
-              <button
-                disabled={!revision || !rows.length || busy}
-                onClick={() => void run(true)}
-              >
-                Compare revision
-              </button>
-              {delta && (
-                <>
-                  <h3>
-                    {delta.filter((c) => c.kind !== "Unchanged").length} changes
-                  </h3>
-                  {delta.some((c) => c.kind !== "Unchanged") &&
-                    revisionRows && (
-                      <button
-                        onClick={() => {
-                          setRows(revisionRows);
-                          setShared(
-                            revisionRows
-                              .filter(
-                                (r) =>
-                                  r.support?.length || shared.includes(r.ref),
-                              )
-                              .map((r) => r.ref),
-                          );
-                          setRevisionRows(null);
-                          switchTab("Full Schedule");
-                          tell(
-                            "Revision loaded. Apply changes to save the updated trade documents.",
-                          );
-                        }}
-                      >
-                        Use revised schedule
-                      </button>
-                    )}
-                  <button
-                    onClick={() =>
-                      downloadReport(
-                        project + " - Revision report",
-                        revisionTable(delta),
+                      void downloadPackages(project, rows).catch(() =>
+                        tell("Could not create trade documents."),
                       )
                     }
                   >
-                    Export revision report
+                    <Download size={14} /> Download trade packages
                   </button>
-                  <RevisionGroups changes={delta} />
-                </>
-              )}
-            </div>
-          ) : tab === "Create Workbook" ? (
-            <div key={tab} className="sow-content sow-workbook">
-              <label>
-                Base workbook (optional)
-                <input
-                  type="file"
-                  accept=".xlsx"
-                  onChange={(e) => setTemplate(e.target.files?.[0])}
-                />
-              </label>
-              {template && (
-                <small>
-                  Generated sheets will be added to a copy of {template.name}.
-                </small>
-              )}
-              <fieldset>
-                <legend>Workbook sheets</legend>
-                {bookOptions.map((o) => (
-                  <label key={o}>
-                    <input
-                      type="checkbox"
-                      checked={options.includes(o)}
-                      onChange={(e) =>
-                        setOptions(
-                          e.target.checked
-                            ? [...options, o]
-                            : options.filter((x) => x !== o),
-                        )
+                  <button
+                    disabled={dirty || !trades.some((t) => t !== "Unassigned")}
+                    title={
+                      dirty
+                        ? "Apply changes before creating enquiry drafts"
+                        : "Create enquiry drafts for the selected project"
+                    }
+                    onClick={() => {
+                      try {
+                        const n = makeEnquiries(id, title, trades);
+                        const notice = n
+                          ? n + " enquiry drafts created in Enquiry Management."
+                          : "Enquiry drafts already exist for these trades.";
+                        setDraftNotice(notice);
+                        tell(notice);
+                      } catch {
+                        tell("Could not create enquiries.");
                       }
-                    />
-                    {o}
-                  </label>
-                ))}
-              </fieldset>
-              <fieldset>
-                <legend>Trades to include</legend>
-                {trades.map((t) => (
-                  <label key={t}>
-                    <input
-                      type="checkbox"
-                      checked={!included || included.includes(t)}
-                      onChange={(e) =>
-                        include(
-                          e.target.checked
-                            ? [...(included || trades), t]
-                            : (included || trades).filter((x) => x !== t),
-                        )
-                      }
-                    />
-                    {t}
-                  </label>
-                ))}
-              </fieldset>
-              <button
-                className="action-dark"
-                disabled={
-                  !rows.length || !options.some((o) => o !== "Rate cross-links")
-                }
-                onClick={() => download()}
-              >
-                Create & download tender workbook
-              </button>
-            </div>
-          ) : (
-            <div
-              key={tab}
-              className={
-                "sow-content" +
-                (tab === "Trade Documents" ? " sow-package-view" : "")
-              }
-            >
-              {tab === "Trade Documents" && trades.length > 0 && (
-                <nav className="sow-catalog" aria-label="Identified trades">
-                  <h4>Identified trades</h4>
-                  {trades.map((t) => (
-                    <button
-                      key={t}
-                      aria-pressed={activeTrade === t}
-                      onClick={() => {
-                        setTrade(t);
-                        setPage(0);
-                        setQuery("");
-                      }}
-                    >
-                      {t} <b>{rows.filter((r) => inPackage(r, t)).length}</b>
-                    </button>
-                  ))}
-                </nav>
-              )}
-              {rows.length > 0 && (
-                <div className="sow-list-heading">
-                  <h3>
-                    {tab === "Full Schedule"
-                      ? "Schedule items"
-                      : tab === "Shared Items"
-                        ? "Shared scope"
-                        : activeTrade}
-                  </h3>
-                  {dirty && <small>Unsaved changes</small>}
+                    }}
+                  >
+                    <Send size={14} /> Create enquiry drafts
+                  </button>
                 </div>
               )}
-              {rows.length > 0 && (
-                <div className="sow-actions sow-toolbar">
-                  {tab === "Trade Documents" && (
+              {message && (
+                <p role="status">
+                  <span aria-hidden="true">●</span>
+                  {message}
+                  {message === draftNotice && !dirty && (
+                    <button className="sow-open-ems" onClick={openEnquiries}>
+                      Open Enquiry Management <ArrowUpRight size={13} />
+                    </button>
+                  )}
+                </p>
+              )}
+              {(rows.length > 0 || tab === "Compliance Check") && (
+                <>
+                  <label className="sow-view-picker">
+                    <span>Schedule view</span>
                     <select
-                      aria-label="Trade document"
-                      value={activeTrade}
-                      onChange={(e) => {
-                        setTrade(e.target.value);
-                        setPage(0);
-                      }}
+                      aria-label="Schedule view"
+                      value={tab}
+                      onChange={(e) => switchTab(e.target.value as typeof tab)}
                     >
-                      {trades.map((t) => (
+                      {tabs.map((t) => (
                         <option key={t}>{t}</option>
                       ))}
                     </select>
-                  )}
-                  <span className="sow-search">
-                    <Search size={15} />
-                    <input
-                      aria-label="Search schedule"
-                      placeholder="Search by reference, work or trade"
-                      value={query}
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                        setPage(0);
-                      }}
-                    />
-                  </span>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={review}
-                      onChange={(e) => setReview(e.target.checked)}
-                    />
-                    Needs review
                   </label>
-                  <button
-                    disabled={!dirty || busy}
-                    onClick={() => {
-                      setRows(base);
-                      setShared(approvedShared);
-                      tell("Changes discarded.");
-                    }}
-                  >
-                    Discard
-                  </button>
-                  <button
-                    className="sow-primary"
-                    disabled={!dirty || busy}
-                    onClick={apply}
-                  >
-                    Apply changes
-                  </button>
-                  <button
-                    disabled={!visible.length}
-                    onClick={() =>
-                      downloadReport(
-                        project +
-                          " - " +
-                          (tab === "Trade Documents" ? activeTrade : tab),
-                        tab === "Trade Documents" || tab === "Shared Items"
-                          ? packageTable(visible)
-                          : toTable(visible),
-                      )
-                    }
-                  >
-                    <Download size={13} /> Export Excel
-                  </button>
+                  <nav aria-label="Schedule views">
+                    {tabs.map((t, i) => {
+                      const Icon = tabIcons[i];
+                      return (
+                        <button
+                          key={t}
+                          aria-pressed={tab === t}
+                          onClick={() => switchTab(t)}
+                        >
+                          <Icon size={15} />
+                          {t}
+                          {t === "Shared Items" && shared.length > 0 && (
+                            <small>{shared.length}</small>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </>
+              )}
+              {rows.length > 0 && (
+                <div className="sow-metrics">
+                  {metrics.map(({ label, value, icon: Icon, tone, view }) => (
+                    <button
+                      key={label}
+                      className={"sow-metric " + tone}
+                      aria-label={"View " + label.toLowerCase()}
+                      onClick={() => {
+                        switchTab(view);
+                        setReview(label === "To review");
+                      }}
+                    >
+                      <span className="sow-metric-icon">
+                        <Icon size={17} />
+                      </span>
+                      <span className="sow-metric-number">
+                        {value.toLocaleString("en-GB")}
+                      </span>
+                      <span>{label}</span>
+                      <ArrowUpRight size={13} className="sow-metric-arrow" />
+                    </button>
+                  ))}
                 </div>
               )}
-              {tab === "Trade Documents" && visible.length > 0 && (
-                <TradePreview
-                  trade={activeTrade}
-                  items={pageRows}
-                  filtered={visible}
-                  rates={readWork(id).rates}
-                  edit={(ref) => {
-                    switchTab("Full Schedule");
-                    setQuery(ref);
-                    setEditing(ref);
-                  }}
-                />
-              )}
-              {tab !== "Trade Documents" && visible.length > 0 && (
-                <div className="sow-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        {[
-                          "Shared",
-                          "Ref",
-                          "Description",
-                          "Qty",
-                          "Unit",
-                          "Trade",
-                          "Confidence",
-                        ].map((h) => (
-                          <th key={h}>{h}</th>
-                        ))}
-                        {tab === "Shared Items" && (
-                          <th>Supporting trades and scope</th>
+              {tab === "Compliance Check" ? (
+                <div className="sow-content">
+                  <h3>Check scope against the tender documents</h3>
+                  <p>
+                    Compare specification clauses and drawing references in both
+                    directions. Review a flagged reference against its source
+                    before treating it as missing.
+                  </p>
+                  <div className="sow-actions">
+                    <button
+                      onClick={() => {
+                        setSetupChoice(true);
+                        requestAnimationFrame(() => {
+                          const section =
+                            document.getElementById("sow-supporting");
+                          if (section instanceof HTMLDetailsElement) {
+                            section.open = true;
+                            section.scrollIntoView({ block: "nearest" });
+                          }
+                        });
+                      }}
+                    >
+                      Select supporting documents
+                    </button>
+                    <button
+                      className="sow-primary"
+                      disabled={
+                        busy || !evidence.length || (!rows.length && !source)
+                      }
+                      onClick={() => void checkDocuments()}
+                    >
+                      Run compliance check
+                    </button>
+                  </div>
+                  {report && (
+                    <>
+                      <p>
+                        {report.checked} documents read · {report.matched}{" "}
+                        matching references · {report.findings.length} to review
+                      </p>
+                      {report.unreadable.map((n) => (
+                        <p key={n}>Could not read {n}</p>
+                      ))}
+                      <div className="sow-groups">
+                        {(
+                          [
+                            "Document to schedule",
+                            "Schedule to documents",
+                            "Document review",
+                          ] as const
+                        ).map((g) => {
+                          const items = report.findings.filter(
+                            (f) => f.group === g,
+                          );
+                          return (
+                            <details key={g} open={items.length > 0}>
+                              <summary>
+                                {g}
+                                <b>{items.length}</b>
+                              </summary>
+                              {items.map((f, i) => (
+                                <article key={i}>
+                                  <strong>{f.reference}</strong>
+                                  <small>{f.source}</small>
+                                  <p>{f.extract}</p>
+                                </article>
+                              ))}
+                            </details>
+                          );
+                        })}
+                      </div>
+                      <button
+                        onClick={() =>
+                          downloadReport(project + " - Compliance check", [
+                            ["Direction", "Reference", "Source", "Extract"],
+                            ...report.findings.map((f) => [
+                              f.group,
+                              f.reference,
+                              f.source,
+                              f.extract,
+                            ]),
+                            ...report.unreadable.map((n) => [
+                              "Unreadable",
+                              "",
+                              n,
+                              "",
+                            ]),
+                          ])
+                        }
+                      >
+                        Export check report
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : tab === "Revision Diff" ? (
+                <div key={tab} className="sow-content">
+                  <label>
+                    Upload revised schedule
+                    <input
+                      type="file"
+                      accept=".xlsx,.csv,.tsv,.pdf,.docx"
+                      onChange={(e) => {
+                        setRevision(e.target.files?.[0]);
+                        setDelta(null);
+                        setRevisionRows(null);
+                      }}
+                    />
+                  </label>
+                  <button
+                    disabled={!revision || !rows.length || busy}
+                    onClick={() => void run(true)}
+                  >
+                    Compare revision
+                  </button>
+                  {delta && (
+                    <>
+                      <h3>
+                        {delta.filter((c) => c.kind !== "Unchanged").length}{" "}
+                        changes
+                      </h3>
+                      {delta.some((c) => c.kind !== "Unchanged") &&
+                        revisionRows && (
+                          <button
+                            onClick={() => {
+                              setRows(revisionRows);
+                              setShared(
+                                revisionRows
+                                  .filter(
+                                    (r) =>
+                                      r.support?.length ||
+                                      shared.includes(r.ref),
+                                  )
+                                  .map((r) => r.ref),
+                              );
+                              setRevisionRows(null);
+                              switchTab("Full Schedule");
+                              tell(
+                                "Revision loaded. Apply changes to save the updated trade documents.",
+                              );
+                            }}
+                          >
+                            Use revised schedule
+                          </button>
                         )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageRows.map((r, i) => (
-                        <Fragment key={r.ref}>
-                          {r.section &&
-                            (i === 0 ||
-                              pageRows[i - 1].section !== r.section) && (
-                              <tr className="sow-section-row">
-                                <th
-                                  colSpan={tab === "Shared Items" ? 8 : 7}
-                                  scope="rowgroup"
-                                >
-                                  {r.section}
-                                </th>
-                              </tr>
-                            )}
+                      <button
+                        onClick={() =>
+                          downloadReport(
+                            project + " - Revision report",
+                            revisionTable(delta),
+                          )
+                        }
+                      >
+                        Export revision report
+                      </button>
+                      <RevisionGroups changes={delta} />
+                    </>
+                  )}
+                </div>
+              ) : tab === "Create Workbook" ? (
+                <div key={tab} className="sow-content sow-workbook">
+                  <label>
+                    Base workbook (optional)
+                    <input
+                      type="file"
+                      accept=".xlsx"
+                      onChange={(e) => setTemplate(e.target.files?.[0])}
+                    />
+                  </label>
+                  {template && (
+                    <small>
+                      Generated sheets will be added to a copy of{" "}
+                      {template.name}.
+                    </small>
+                  )}
+                  <fieldset>
+                    <legend>Workbook sheets</legend>
+                    {bookOptions.map((o) => (
+                      <label key={o}>
+                        <input
+                          type="checkbox"
+                          checked={options.includes(o)}
+                          onChange={(e) =>
+                            setOptions(
+                              e.target.checked
+                                ? [...options, o]
+                                : options.filter((x) => x !== o),
+                            )
+                          }
+                        />
+                        {o}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <fieldset>
+                    <legend>Trades to include</legend>
+                    {trades.map((t) => (
+                      <label key={t}>
+                        <input
+                          type="checkbox"
+                          checked={!included || included.includes(t)}
+                          onChange={(e) =>
+                            include(
+                              e.target.checked
+                                ? [...(included || trades), t]
+                                : (included || trades).filter((x) => x !== t),
+                            )
+                          }
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <button
+                    className="action-dark"
+                    disabled={
+                      !rows.length ||
+                      !options.some((o) => o !== "Rate cross-links")
+                    }
+                    onClick={() => download()}
+                  >
+                    Create & download tender workbook
+                  </button>
+                </div>
+              ) : (
+                <div
+                  key={tab}
+                  className={
+                    "sow-content" +
+                    (tab === "Trade Documents" ? " sow-package-view" : "")
+                  }
+                >
+                  {tab === "Trade Documents" && trades.length > 0 && (
+                    <nav className="sow-catalog" aria-label="Identified trades">
+                      <h4>Identified trades</h4>
+                      {trades.map((t) => (
+                        <button
+                          key={t}
+                          aria-pressed={activeTrade === t}
+                          onClick={() => {
+                            setTrade(t);
+                            setPage(0);
+                            setQuery("");
+                          }}
+                        >
+                          {t}{" "}
+                          <b>{rows.filter((r) => inPackage(r, t)).length}</b>
+                        </button>
+                      ))}
+                    </nav>
+                  )}
+                  {rows.length > 0 && (
+                    <div className="sow-list-heading">
+                      <h3>
+                        {tab === "Full Schedule"
+                          ? "Schedule items"
+                          : tab === "Shared Items"
+                            ? "Shared scope"
+                            : activeTrade}
+                      </h3>
+                      {dirty && <small>Unsaved changes</small>}
+                    </div>
+                  )}
+                  {rows.length > 0 && (
+                    <div className="sow-actions sow-toolbar">
+                      {tab === "Trade Documents" && (
+                        <select
+                          aria-label="Trade document"
+                          value={activeTrade}
+                          onChange={(e) => {
+                            setTrade(e.target.value);
+                            setPage(0);
+                          }}
+                        >
+                          {trades.map((t) => (
+                            <option key={t}>{t}</option>
+                          ))}
+                        </select>
+                      )}
+                      <span className="sow-search">
+                        <Search size={15} />
+                        <input
+                          aria-label="Search schedule"
+                          placeholder="Search by reference, work or trade"
+                          value={query}
+                          onChange={(e) => {
+                            setQuery(e.target.value);
+                            setPage(0);
+                          }}
+                        />
+                      </span>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={review}
+                          onChange={(e) => setReview(e.target.checked)}
+                        />
+                        Needs review
+                      </label>
+                      <button
+                        disabled={!dirty || busy}
+                        onClick={() => {
+                          setRows(base);
+                          setShared(approvedShared);
+                          tell("Changes discarded.");
+                        }}
+                      >
+                        Discard
+                      </button>
+                      <button
+                        className="sow-primary"
+                        disabled={!dirty || busy}
+                        onClick={apply}
+                      >
+                        Apply changes
+                      </button>
+                      <button
+                        disabled={!visible.length}
+                        onClick={() =>
+                          downloadReport(
+                            project +
+                              " - " +
+                              (tab === "Trade Documents" ? activeTrade : tab),
+                            tab === "Trade Documents" || tab === "Shared Items"
+                              ? packageTable(visible)
+                              : toTable(visible),
+                          )
+                        }
+                      >
+                        <Download size={13} /> Export Excel
+                      </button>
+                    </div>
+                  )}
+                  {tab === "Trade Documents" && visible.length > 0 && (
+                    <TradePreview
+                      trade={activeTrade}
+                      items={pageRows}
+                      filtered={visible}
+                      rates={readWork(id).rates}
+                      edit={(ref) => {
+                        switchTab("Full Schedule");
+                        setQuery(ref);
+                        setEditing(ref);
+                      }}
+                    />
+                  )}
+                  {tab !== "Trade Documents" && visible.length > 0 && (
+                    <div className="sow-scroll">
+                      <table>
+                        <thead>
                           <tr>
-                            <td data-label="Shared">
-                              <input
-                                aria-label={"Mark " + r.ref + " as shared"}
-                                type="checkbox"
-                                checked={shared.includes(r.ref)}
-                                onChange={(e) => {
-                                  setShared(
-                                    e.target.checked
-                                      ? [...shared, r.ref]
-                                      : shared.filter((x) => x !== r.ref),
-                                  );
-                                  if (!e.target.checked && r.support?.length)
-                                    changeRow(r.ref, { support: [] });
-                                }}
-                              />
-                            </td>
-                            <td data-label="Ref" title={r.source}>
-                              {r.sourceRef || r.ref}
-                            </td>
-                            <td className="sow-description">
-                              {editing === r.ref ? (
-                                <textarea
-                                  aria-label="Item description"
-                                  className="field"
-                                  value={r.description}
-                                  onChange={(e) =>
-                                    changeRow(r.ref, {
-                                      description: e.target.value,
-                                    })
-                                  }
-                                />
-                              ) : (
-                                r.description
-                              )}
-                              <button
-                                className="sow-edit"
-                                onClick={() =>
-                                  setEditing(editing === r.ref ? "" : r.ref)
-                                }
-                              >
-                                {editing === r.ref ? "Done" : "Edit"}
-                              </button>
-                            </td>
-                            <td data-label="Quantity">
-                              {editing === r.ref ? (
-                                <input
-                                  aria-label="Item quantity"
-                                  value={r.qty}
-                                  onChange={(e) =>
-                                    changeRow(r.ref, { qty: e.target.value })
-                                  }
-                                />
-                              ) : (
-                                r.qty
-                              )}
-                            </td>
-                            <td data-label="Unit">
-                              {editing === r.ref ? (
-                                <input
-                                  aria-label="Item unit"
-                                  value={r.unit}
-                                  onChange={(e) =>
-                                    changeRow(r.ref, { unit: e.target.value })
-                                  }
-                                />
-                              ) : (
-                                r.unit
-                              )}
-                            </td>
-                            <td data-label="Lead trade">
-                              <input
-                                aria-label={"Trade for " + r.ref}
-                                list="sow-trades"
-                                value={r.trade}
-                                onChange={(e) =>
-                                  changeRow(r.ref, {
-                                    manualTrade: true,
-                                    trade: e.target.value,
-                                    package: e.target.value,
-                                    support: r.support?.filter(
-                                      (s) => s.trade !== e.target.value,
-                                    ),
-                                    confidence: 100,
-                                  })
-                                }
-                              />
-                            </td>
-                            <td data-label="Confidence">
-                              <span
-                                className={
-                                  "sow-confidence " +
-                                  (r.confidence < 80 ? "review" : "")
-                                }
-                              >
-                                {r.confidence}%
-                              </span>
-                            </td>
+                            {[
+                              "Shared",
+                              "Ref",
+                              "Description",
+                              "Qty",
+                              "Unit",
+                              "Trade",
+                              "Confidence",
+                            ].map((h) => (
+                              <th key={h}>{h}</th>
+                            ))}
                             {tab === "Shared Items" && (
-                              <td className="sow-support">
-                                {(r.support || []).map((s, i) => (
-                                  <label key={s.trade}>
-                                    {s.trade}
-                                    <input
-                                      aria-label={"Scope for " + s.trade}
-                                      value={s.scope}
+                              <th>Supporting trades and scope</th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {pageRows.map((r, i) => (
+                            <Fragment key={r.ref}>
+                              {r.section &&
+                                (i === 0 ||
+                                  pageRows[i - 1].section !== r.section) && (
+                                  <tr className="sow-section-row">
+                                    <th
+                                      colSpan={tab === "Shared Items" ? 8 : 7}
+                                      scope="rowgroup"
+                                    >
+                                      {r.section}
+                                    </th>
+                                  </tr>
+                                )}
+                              <tr>
+                                <td data-label="Shared">
+                                  <input
+                                    aria-label={"Mark " + r.ref + " as shared"}
+                                    type="checkbox"
+                                    checked={shared.includes(r.ref)}
+                                    onChange={(e) => {
+                                      setShared(
+                                        e.target.checked
+                                          ? [...shared, r.ref]
+                                          : shared.filter((x) => x !== r.ref),
+                                      );
+                                      if (
+                                        !e.target.checked &&
+                                        r.support?.length
+                                      )
+                                        changeRow(r.ref, { support: [] });
+                                    }}
+                                  />
+                                </td>
+                                <td data-label="Ref" title={r.source}>
+                                  {r.sourceRef || r.ref}
+                                </td>
+                                <td className="sow-description">
+                                  {editing === r.ref ? (
+                                    <textarea
+                                      aria-label="Item description"
+                                      className="field"
+                                      value={r.description}
                                       onChange={(e) =>
                                         changeRow(r.ref, {
-                                          support: r.support?.map((item, j) =>
-                                            i === j
-                                              ? {
-                                                  ...item,
-                                                  scope: e.target.value,
-                                                }
-                                              : item,
-                                          ),
+                                          description: e.target.value,
                                         })
                                       }
                                     />
-                                    <button
-                                      aria-label={"Remove " + s.trade}
-                                      onClick={() =>
+                                  ) : (
+                                    r.description
+                                  )}
+                                  <button
+                                    className="sow-edit"
+                                    onClick={() =>
+                                      setEditing(editing === r.ref ? "" : r.ref)
+                                    }
+                                  >
+                                    {editing === r.ref ? "Done" : "Edit"}
+                                  </button>
+                                </td>
+                                <td data-label="Quantity">
+                                  {editing === r.ref ? (
+                                    <input
+                                      aria-label="Item quantity"
+                                      value={r.qty}
+                                      onChange={(e) =>
                                         changeRow(r.ref, {
-                                          support: r.support?.filter(
-                                            (x) => x.trade !== s.trade,
-                                          ),
+                                          qty: e.target.value,
+                                        })
+                                      }
+                                    />
+                                  ) : (
+                                    r.qty
+                                  )}
+                                </td>
+                                <td data-label="Unit">
+                                  {editing === r.ref ? (
+                                    <input
+                                      aria-label="Item unit"
+                                      value={r.unit}
+                                      onChange={(e) =>
+                                        changeRow(r.ref, {
+                                          unit: e.target.value,
+                                        })
+                                      }
+                                    />
+                                  ) : (
+                                    r.unit
+                                  )}
+                                </td>
+                                <td data-label="Lead trade">
+                                  <input
+                                    aria-label={"Trade for " + r.ref}
+                                    list="sow-trades"
+                                    value={r.trade}
+                                    onChange={(e) =>
+                                      changeRow(r.ref, {
+                                        manualTrade: true,
+                                        trade: e.target.value,
+                                        package: e.target.value,
+                                        support: r.support?.filter(
+                                          (s) => s.trade !== e.target.value,
+                                        ),
+                                        confidence: 100,
+                                      })
+                                    }
+                                  />
+                                </td>
+                                <td data-label="Confidence">
+                                  <span
+                                    className={
+                                      "sow-confidence " +
+                                      (r.confidence < 80 ? "review" : "")
+                                    }
+                                  >
+                                    {r.confidence}%
+                                  </span>
+                                </td>
+                                {tab === "Shared Items" && (
+                                  <td className="sow-support">
+                                    {(r.support || []).map((s, i) => (
+                                      <label key={s.trade}>
+                                        {s.trade}
+                                        <input
+                                          aria-label={"Scope for " + s.trade}
+                                          value={s.scope}
+                                          onChange={(e) =>
+                                            changeRow(r.ref, {
+                                              support: r.support?.map(
+                                                (item, j) =>
+                                                  i === j
+                                                    ? {
+                                                        ...item,
+                                                        scope: e.target.value,
+                                                      }
+                                                    : item,
+                                              ),
+                                            })
+                                          }
+                                        />
+                                        <button
+                                          aria-label={"Remove " + s.trade}
+                                          onClick={() =>
+                                            changeRow(r.ref, {
+                                              support: r.support?.filter(
+                                                (x) => x.trade !== s.trade,
+                                              ),
+                                            })
+                                          }
+                                        >
+                                          ×
+                                        </button>
+                                      </label>
+                                    ))}
+                                    <select
+                                      aria-label={
+                                        "Add supporting trade for " + r.ref
+                                      }
+                                      value=""
+                                      onChange={(e) =>
+                                        changeRow(r.ref, {
+                                          support: [
+                                            ...(r.support || []),
+                                            {
+                                              trade: e.target.value,
+                                              scope: "",
+                                            },
+                                          ],
                                         })
                                       }
                                     >
-                                      ×
-                                    </button>
-                                  </label>
-                                ))}
-                                <select
-                                  aria-label={
-                                    "Add supporting trade for " + r.ref
-                                  }
-                                  value=""
-                                  onChange={(e) =>
-                                    changeRow(r.ref, {
-                                      support: [
-                                        ...(r.support || []),
-                                        { trade: e.target.value, scope: "" },
-                                      ],
-                                    })
-                                  }
-                                >
-                                  <option value="">Add supporting trade</option>
-                                  {trades
-                                    .filter(
-                                      (t) =>
-                                        t !== "Unassigned" && !inPackage(r, t),
-                                    )
-                                    .map((t) => (
-                                      <option key={t}>{t}</option>
-                                    ))}
-                                </select>
-                              </td>
-                            )}
-                          </tr>
-                        </Fragment>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <datalist id="sow-trades">
-                {trades.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </datalist>
-              {!visible.length &&
-                (!rows.length ? (
-                  <div className="sow-welcome">
-                    <FileSpreadsheet size={47} strokeWidth={1.25} />
-                    <h3>Ready to process your Schedule of Works</h3>
-                    <p>
-                      Choose a schedule from your project or upload a file. Add
-                      specifications and drawings to check the scope before
-                      splitting it into trade packages.
-                    </p>
-                    <div className="sow-flow">
-                      <span>
-                        <FolderOpen />
-                        <b>Project docs</b>
-                        <small>Source schedule</small>
-                      </span>
-                      <ArrowRight />
-                      <span>
-                        <Search />
-                        <b>Check gaps</b>
-                        <small>Specs &amp; drawings</small>
-                      </span>
-                      <ArrowRight />
-                      <span>
-                        <Scissors />
-                        <b>Trade split</b>
-                        <small>One per trade</small>
-                      </span>
+                                      <option value="">
+                                        Add supporting trade
+                                      </option>
+                                      {trades
+                                        .filter(
+                                          (t) =>
+                                            t !== "Unassigned" &&
+                                            !inPackage(r, t),
+                                        )
+                                        .map((t) => (
+                                          <option key={t}>{t}</option>
+                                        ))}
+                                    </select>
+                                  </td>
+                                )}
+                              </tr>
+                            </Fragment>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                  </div>
-                ) : (
-                  <div className="sow-empty-state">
-                    <FileText size={22} />
-                    <strong>
-                      {tab === "Shared Items"
-                        ? "No shared items in this view"
-                        : "No matching items"}
-                    </strong>
-                    <small>
-                      {tab === "Shared Items"
-                        ? "Mark a shared row in Full Schedule to assign supporting trades."
-                        : "Try a different search or turn off the review filter."}
-                    </small>
-                  </div>
-                ))}
-              {rows.length > 0 && (
-                <div className="sow-actions sow-paging">
-                  <small>
-                    {visible.length} items · Page {currentPage + 1} of {pages}
-                  </small>
-                  <button
-                    disabled={!currentPage}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    Previous
-                  </button>
-                  <button
-                    disabled={currentPage + 1 >= pages}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    Next
-                  </button>
+                  )}
+                  <datalist id="sow-trades">
+                    {trades.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </datalist>
+                  {!visible.length &&
+                    (!rows.length ? (
+                      <div className="sow-welcome">
+                        <FileSpreadsheet size={47} strokeWidth={1.25} />
+                        <h3>Ready to process your Schedule of Works</h3>
+                        <p>
+                          Choose a schedule from your project or upload a file.
+                          Add specifications and drawings to check the scope
+                          before splitting it into trade packages.
+                        </p>
+                        <div className="sow-flow">
+                          <span>
+                            <FolderOpen />
+                            <b>Project docs</b>
+                            <small>Source schedule</small>
+                          </span>
+                          <ArrowRight />
+                          <span>
+                            <Search />
+                            <b>Check gaps</b>
+                            <small>Specs &amp; drawings</small>
+                          </span>
+                          <ArrowRight />
+                          <span>
+                            <Scissors />
+                            <b>Trade split</b>
+                            <small>One per trade</small>
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="sow-empty-state">
+                        <FileText size={22} />
+                        <strong>
+                          {tab === "Shared Items"
+                            ? "No shared items in this view"
+                            : "No matching items"}
+                        </strong>
+                        <small>
+                          {tab === "Shared Items"
+                            ? "Mark a shared row in Full Schedule to assign supporting trades."
+                            : "Try a different search or turn off the review filter."}
+                        </small>
+                      </div>
+                    ))}
+                  {rows.length > 0 && (
+                    <div className="sow-actions sow-paging">
+                      <small>
+                        {visible.length} items · Page {currentPage + 1} of{" "}
+                        {pages}
+                      </small>
+                      <button
+                        disabled={!currentPage}
+                        onClick={() => setPage(currentPage - 1)}
+                      >
+                        Previous
+                      </button>
+                      <button
+                        disabled={currentPage + 1 >= pages}
+                        onClick={() => setPage(currentPage + 1)}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
+                  {tab === "Full Schedule" && (
+                    <details className="sow-manual">
+                      <summary>Add work item</summary>
+                      <form
+                        className="sow-actions"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const f = new FormData(e.currentTarget),
+                            v = (k: string) => String(f.get(k) || "").trim();
+                          if (!v("Description")) return;
+                          setRows([
+                            ...rows,
+                            {
+                              ref: "W-" + crypto.randomUUID().slice(0, 8),
+                              description: v("Description"),
+                              qty: v("Quantity"),
+                              unit: v("Unit"),
+                              trade: v("Trade") || "Unassigned",
+                              package: v("Trade") || "Unassigned",
+                              confidence: v("Trade") ? 100 : 0,
+                            },
+                          ]);
+                          e.currentTarget.reset();
+                        }}
+                      >
+                        {["Description", "Quantity", "Unit", "Trade"].map(
+                          (k) => (
+                            <input
+                              key={k}
+                              name={k}
+                              aria-label={k}
+                              placeholder={k}
+                              required
+                            />
+                          ),
+                        )}
+                        <button>Add item</button>
+                      </form>
+                    </details>
+                  )}
                 </div>
               )}
-              {tab === "Full Schedule" && (
-                <details className="sow-manual">
-                  <summary>Add work item</summary>
-                  <form
-                    className="sow-actions"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const f = new FormData(e.currentTarget),
-                        v = (k: string) => String(f.get(k) || "").trim();
-                      if (!v("Description")) return;
-                      setRows([
-                        ...rows,
-                        {
-                          ref: "W-" + crypto.randomUUID().slice(0, 8),
-                          description: v("Description"),
-                          qty: v("Quantity"),
-                          unit: v("Unit"),
-                          trade: v("Trade") || "Unassigned",
-                          package: v("Trade") || "Unassigned",
-                          confidence: v("Trade") ? 100 : 0,
-                        },
-                      ]);
-                      e.currentTarget.reset();
-                    }}
-                  >
-                    {["Description", "Quantity", "Unit", "Trade"].map((k) => (
-                      <input
-                        key={k}
-                        name={k}
-                        aria-label={k}
-                        placeholder={k}
-                        required
-                      />
-                    ))}
-                    <button>Add item</button>
-                  </form>
-                </details>
-              )}
-            </div>
+            </>
           )}
         </div>
       </div>

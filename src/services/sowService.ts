@@ -75,3 +75,366 @@ export async function fetchSowSupportingDocuments(
     drawings: toFiles(body.drawings),
   };
 }
+
+export type SowMatch = "high" | "medium" | "low" | "";
+
+export type SowTradeItem = {
+  ref: string;
+  desc: string;
+  qty: string;
+  unit: string;
+  section: string;
+  overarchingTrade: string;
+  match: SowMatch;
+  itemKey: string;
+};
+
+export type SowTrade = {
+  id: string;
+  label: string;
+  nbs: string[];
+  section: string;
+  lineCount: number;
+  items: SowTradeItem[];
+  /** Names offered in the Full Schedule overarching dropdown. */
+  overarchingTrades: string[];
+  unallocated: boolean;
+  /** Id used to download this pricing document. */
+  excelTradeId: string;
+};
+
+export type SowScheduleItem = {
+  ref: string;
+  itemKey: string;
+  sourceSheet: string;
+  desc: string;
+  qty: string;
+  unit: string;
+  section: string;
+  tradeId: string;
+  tradeLabel: string;
+  overarchingTrade: string;
+  match: SowMatch;
+  /** Shared-items card id when the row is ticked "Shared". */
+  sharedItemId: string | null;
+};
+
+export type SowSheet = { name: string; items: SowScheduleItem[] };
+
+export type SowSharedTrade = {
+  tradeId: string;
+  trade: string;
+  nbs: string;
+  lead: boolean;
+  scope: string;
+  note: string;
+};
+
+export type SowSharedItem = {
+  id: string;
+  itemKey: string;
+  ref: string;
+  desc: string;
+  displayName: string;
+  overarchingTrade: string;
+  version: number;
+  trades: SowSharedTrade[];
+};
+
+export type SowSplit = {
+  /** Catalogue trades, used by the Full Schedule trade dropdown. */
+  trades: SowTrade[];
+  /** Trade Documents tab, grouped by overarching name. */
+  pricingDocuments: SowTrade[];
+  sheets: SowSheet[];
+  sharedItems: SowSharedItem[];
+  /** Raw revision diff, read by the Revision Diff tab. */
+  revisionDiff: unknown;
+};
+
+function pick(row: Record<string, unknown>, ...keys: string[]): unknown {
+  for (const key of keys) if (row[key] != null) return row[key];
+  return undefined;
+}
+
+function cell(value: unknown): string {
+  return value == null ? "" : String(value).trim();
+}
+
+function flag(value: unknown): boolean | null {
+  const v = String(value).toLowerCase();
+  if (value === true || v === "true") return true;
+  if (value === false || value === 0 || v === "false") return false;
+  return null;
+}
+
+export function toMatch(value: unknown): SowMatch {
+  const key = cell(value).toLowerCase();
+  return key === "high" || key === "medium" || key === "low" ? key : "";
+}
+
+function toTradeItem(raw: unknown): SowTradeItem {
+  const row = record(raw);
+  return {
+    ref: cell(row.ref),
+    desc: cell(row.desc),
+    qty: cell(row.qty),
+    unit: cell(row.unit),
+    section: cell(row.section),
+    overarchingTrade: cell(pick(row, "overarching_trade", "overarchingTrade")),
+    match: toMatch(pick(row, "match_confidence", "matchConfidence")),
+    itemKey: cell(pick(row, "item_key", "itemKey")),
+  };
+}
+
+function toTrade(raw: unknown): SowTrade | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = record(raw);
+  const items = Array.isArray(row.items) ? row.items.map(toTradeItem) : [];
+  const codes =
+    Array.isArray(row.nbs) && row.nbs.length
+      ? row.nbs
+      : Array.isArray(row.code) && row.code.length
+        ? row.code
+        : typeof row.code === "string" && row.code
+          ? [row.code]
+          : [];
+  const names: string[] = [];
+  const overarching = pick(row, "overarching_trades", "overarchingTrades");
+  if (Array.isArray(overarching))
+    for (const name of overarching) {
+      const value = cell(name);
+      if (value && !names.includes(value)) names.push(value);
+    }
+  const id = cell(row.id);
+  const label = cell(row.label) || cell(row.trade_name) || id || "Trade";
+  const count = Number(row.lineCount);
+  return {
+    id,
+    label,
+    nbs: codes.map(cell).filter(Boolean),
+    section: cell(row.section) || cell(row.label),
+    lineCount:
+      row.lineCount != null && Number.isFinite(count) ? count : items.length,
+    items,
+    overarchingTrades: names,
+    unallocated: id === "unallocated" || Boolean(row.unallocated),
+    excelTradeId: id,
+  };
+}
+
+const catalogueLabel = /^[A-Z]{1,4}\d{0,4}\s*[—–-]/;
+
+/** The id the backend expects when downloading one pricing document. */
+function pricingExcelTradeId(
+  row: Record<string, unknown>,
+  doc: SowTrade,
+): string {
+  const downloadId = cell(pick(row, "download_id", "downloadId"));
+  if (downloadId) return downloadId;
+  if (doc.id.startsWith("overarching:")) return doc.id;
+  const rawTrade = cell(pick(row, "trade_id", "tradeId"));
+  if (rawTrade.startsWith("overarching:")) return rawTrade;
+  const name = cell(
+    pick(row, "overarching", "overarching_trade", "overarchingTrade"),
+  );
+  if (name && name.toUpperCase() !== "N/A") return "overarching:" + name;
+  if (
+    doc.label &&
+    !catalogueLabel.test(doc.label) &&
+    doc.id !== "unallocated" &&
+    doc.id !== "general"
+  )
+    return "overarching:" + doc.label;
+  return doc.id;
+}
+
+function toPricingDocument(raw: unknown): SowTrade | null {
+  const doc = toTrade(raw);
+  if (!doc) return null;
+  const row = record(raw);
+  if (!doc.id) {
+    const label = cell(row.label) || cell(row.name);
+    if (!label) return null;
+    doc.id = "overarching:" + label;
+    doc.label = label;
+  }
+  doc.excelTradeId = pricingExcelTradeId(row, doc);
+  return doc;
+}
+
+function toScheduleItem(
+  raw: unknown,
+  sheetName: string,
+): SowScheduleItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = record(raw);
+  const ref = cell(row.ref);
+  if (!ref) return null;
+  const sourceSheet =
+    cell(pick(row, "source_sheet", "sourceSheet")) || sheetName;
+  return {
+    ref,
+    itemKey:
+      cell(pick(row, "item_key", "itemKey")) ||
+      (sourceSheet || "Full Schedule") + "::" + ref,
+    sourceSheet,
+    desc: cell(row.desc),
+    qty: cell(row.qty),
+    unit: cell(row.unit),
+    section: cell(row.section),
+    tradeId: cell(row.tradeId),
+    tradeLabel: cell(row.tradeLabel),
+    overarchingTrade: cell(pick(row, "overarching_trade", "overarchingTrade")),
+    match: toMatch(pick(row, "match_confidence", "matchConfidence")),
+    sharedItemId: cell(pick(row, "shared_item_id", "sharedItemId")) || null,
+  };
+}
+
+function toSheets(raw: unknown): SowSheet[] {
+  const rows = (list: unknown, name: string) =>
+    (Array.isArray(list) ? list : [])
+      .map((item) => toScheduleItem(item, name))
+      .filter((item): item is SowScheduleItem => item !== null);
+  if (Array.isArray(raw)) {
+    const items = rows(raw, "Full Schedule");
+    return items.length ? [{ name: "Full Schedule", items }] : [];
+  }
+  return Object.entries(record(raw)).map(([name, list]) => ({
+    name,
+    items: rows(list, name),
+  }));
+}
+
+function isActiveSharedItem(row: Record<string, unknown>): boolean {
+  if (flag(row.removed_from_shared) === true) return false;
+  const marked = flag(row.marked_shared);
+  const shared = flag(row.is_shared);
+  if (marked === true || shared === true) return true;
+  return !(marked === false || shared === false);
+}
+
+function toSharedItem(raw: unknown): SowSharedItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = record(raw);
+  if (!isActiveSharedItem(row)) return null;
+  const ref = cell(row.ref);
+  if (!ref) return null;
+  const version = Number(row.version);
+  return {
+    id: cell(row.id),
+    itemKey: cell(pick(row, "item_key", "itemKey")),
+    ref,
+    desc: cell(row.desc),
+    displayName: cell(pick(row, "display_name", "displayName")),
+    overarchingTrade: cell(pick(row, "overarching_trade", "overarchingTrade")),
+    version: Number.isFinite(version) ? version : 0,
+    trades: (Array.isArray(row.trades) ? row.trades : []).map((t) => {
+      const trade = record(t);
+      return {
+        tradeId: cell(pick(trade, "trade_id", "tradeId")),
+        trade: cell(trade.trade),
+        nbs: cell(trade.nbs),
+        lead: Boolean(trade.lead),
+        scope: cell(trade.scope),
+        note: cell(trade.note),
+      };
+    }),
+  };
+}
+
+/** Finds the tabs object, which some responses nest under data/result/etc. */
+function findTabs(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw === "string") {
+    try {
+      return findTabs(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+  if (!raw || typeof raw !== "object") return null;
+  const body = record(raw);
+  if (body.tabs && typeof body.tabs === "object") return record(body.tabs);
+  for (const key of ["data", "result", "split_result", "payload"]) {
+    const nested = findTabs(body[key]);
+    if (nested) return nested;
+  }
+  return Array.isArray(body.trade_documents) ? body : null;
+}
+
+/** Reads a split response into the screen's shape. null when it holds no trade documents. */
+export function toSowSplit(raw: unknown): SowSplit | null {
+  const tabs = findTabs(raw);
+  if (!tabs) return null;
+  const trades = (
+    Array.isArray(tabs.trade_documents) ? tabs.trade_documents : []
+  )
+    .map(toTrade)
+    .filter((t): t is SowTrade => t !== null && t.id !== "");
+  const pricingDocuments = Array.isArray(tabs.pricing_documents)
+    ? tabs.pricing_documents
+        .map(toPricingDocument)
+        .filter((t): t is SowTrade => t !== null)
+    : trades.map((t) => ({ ...t, excelTradeId: t.id }));
+  if (!trades.length && !pricingDocuments.length) return null;
+
+  let sheets = toSheets(tabs.full_schedule);
+  const sheetObject =
+    tabs.full_schedule != null &&
+    !Array.isArray(tabs.full_schedule) &&
+    typeof tabs.full_schedule === "object" &&
+    Object.keys(tabs.full_schedule).length > 0;
+  if (!sheets.length && !sheetObject) {
+    // Older responses only list items inside each trade.
+    const items = trades.flatMap((t) =>
+      t.items.flatMap((item) => {
+        const row = toScheduleItem(
+          {
+            ref: item.ref,
+            desc: item.desc,
+            qty: item.qty,
+            unit: item.unit,
+            section: item.section || t.section || t.label,
+            tradeId: t.id,
+            tradeLabel: t.label,
+            overarching_trade: item.overarchingTrade,
+            match_confidence: item.match,
+            item_key: item.itemKey,
+          },
+          "Full Schedule",
+        );
+        return row ? [row] : [];
+      }),
+    );
+    if (items.length) sheets = [{ name: "Full Schedule", items }];
+  }
+
+  return {
+    trades,
+    pricingDocuments,
+    sheets,
+    sharedItems: (Array.isArray(tabs.shared_items) ? tabs.shared_items : [])
+      .map(toSharedItem)
+      .filter((item): item is SowSharedItem => item !== null),
+    revisionDiff: tabs.revision_diff ?? null,
+  };
+}
+
+/** The project's saved trade split, or null when there is none. GET /sow/split/:job_id */
+export async function fetchSavedSowSplit(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<SowSplit | null> {
+  const config: SowRequestConfig = {
+    skipGlobalLoader: true,
+    signal,
+    // The reload right after Apply must not get a cached listing.
+    params: { _ts: Date.now() },
+    validateStatus: (status) => status === 200 || status === 404,
+  };
+  const { data, status } = await apiClient.get<unknown>(
+    jobPath("/sow/split", jobId),
+    config,
+  );
+  return status === 404 || data == null ? null : toSowSplit(data);
+}
