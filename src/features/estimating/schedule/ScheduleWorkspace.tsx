@@ -28,7 +28,6 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { aiAvailable, askAI } from "../../../shared/ai";
-import { getSources, getSourceText } from "../../../shared/sourceStore";
 import { documentPath } from "../../../shared/tenderPack";
 import { downloadReport } from "../../../shared/office";
 import {
@@ -44,6 +43,8 @@ import { methods, parseSchedule, readText, type Method } from "./parse";
 import { inPackage, packageTable, downloadPackages } from "./packages";
 import { exportWorkbook, bookOptions } from "./workbook";
 import { TradePreview } from "./TradePreview";
+import { useSowProject } from "./useSowProject";
+import { SupportingDocsDialog } from "./SupportingDocsDialog";
 import "./schedule.css";
 const tabs = [
   "Full Schedule",
@@ -54,8 +55,6 @@ const tabs = [
   "Create Workbook",
 ] as const;
 const supported = /\.(xlsx|csv|tsv|pdf|docx)$/i;
-const pricing =
-  /schedule of works|pricing document|priced schedule|bill of quantities|\bboq\b|\bsow\b/i;
 const path = (f: File) => documentPath(f);
 const display = (f: File) => path(f).split(/[\\/]/).pop() || f.name;
 function Step({
@@ -138,9 +137,20 @@ export default function ScheduleWorkspace({
   });
   const [rows, setRows] = useState<ScheduleRow[]>(base),
     [tab, setTab] = useState<(typeof tabs)[number]>("Full Schedule");
-  const [sources, setSources] = useState<File[]>([]),
-    [source, setSource] = useState<File>(),
+  const sowProject = useSowProject(id);
+  const projectFiles = sowProject.project?.files ?? [];
+  const supporting = sowProject.supporting;
+  const [source, setSource] = useState<File>(),
+    [emsIndex, setEmsIndex] = useState(-1),
     [extra, setExtra] = useState<File[]>([]);
+  const emsFile = projectFiles[emsIndex];
+  const supportingCount =
+    (supporting?.specifications.length ?? 0) +
+    (supporting?.drawings.length ?? 0) +
+    extra.length;
+  const [docsDialog, setDocsDialog] = useState<
+    "Specifications" | "Drawings" | null
+  >(null);
   const [project, setProject] = useState<string>(prefs.project || title),
     [employer, setEmployer] = useState<string>(prefs.client || client),
     [method, setMethod] = useState<Method>(
@@ -203,39 +213,11 @@ export default function ScheduleWorkspace({
     setRevisionRows(null);
   }, [rows, revision, method, pre, bw]);
   const dirty = rows !== base || shared !== approvedShared;
+  const apiProject = sowProject.project;
   useEffect(() => {
-    let live = true;
-    getSources(id)
-      .then((fs) => {
-        if (!live) return;
-        const docs = fs.filter((f) => supported.test(f.name));
-        setSources(docs);
-        setSource(
-          (current) =>
-            current ||
-            docs.find(
-              (f) => pricing.test(display(f)) && /\.xlsx$/i.test(f.name),
-            ) ||
-            docs.find((f) => pricing.test(display(f))),
-        );
-        setEvidence(
-          docs
-            .filter((f) =>
-              /specification|drawing[ _-]schedule|drawing[ _-]register/i.test(
-                display(f),
-              ),
-            )
-            .map(path),
-        );
-      })
-      .catch(() => {
-        if (live) tell("Project documents could not be loaded on this device.");
-      });
-    return () => {
-      live = false;
-      ticket.current++;
-    };
-  }, [id]);
+    if (apiProject?.projectName) setProject(apiProject.projectName);
+    if (apiProject?.client) setEmployer(apiProject.client);
+  }, [apiProject]);
   const trades = [
       ...new Set(
         rows.flatMap((r) => [
@@ -245,10 +227,6 @@ export default function ScheduleWorkspace({
       ),
     ],
     activeTrade = trades.includes(trade) ? trade : trades[0] || "";
-  const pool = [
-    ...sources.filter((f) => !extra.some((s) => path(s) === path(f))),
-    ...extra,
-  ];
   const visible = rows.filter(
     (r) =>
       (tab !== "Trade Documents" || inPackage(r, activeTrade)) &&
@@ -422,18 +400,13 @@ export default function ScheduleWorkspace({
         source && (useSource || !rows.length)
           ? await parseSchedule(source, method, pre, bw)
           : rows;
-      const cached = await getSourceText(id).catch(
-        (): Record<string, string> => ({}),
-      );
       const docs: { name: string; text: string }[] = [],
         unreadable: string[] = [];
-      for (const file of pool.filter((f) => evidence.includes(path(f)))) {
+      for (const file of extra.filter((f) => evidence.includes(path(f)))) {
         if (token !== ticket.current) return;
         tell("Checking " + display(file) + "…");
         try {
-          const text =
-            (sources.includes(file) && cached[path(file)]) ||
-            (await readText(file));
+          const text = await readText(file);
           if (text.trim()) docs.push({ name: path(file), text });
           else unreadable.push(path(file));
         } catch {
@@ -634,6 +607,7 @@ export default function ScheduleWorkspace({
       return;
     }
     setSource(f);
+    setEmsIndex(-1);
     tell("");
   }
   return (
@@ -694,18 +668,20 @@ export default function ScheduleWorkspace({
             number={1}
             title="Schedule of Works"
             open
-            hint={source ? "Loaded" : undefined}
+            hint={source || emsFile ? "Loaded" : undefined}
           >
-            {source && (
+            {(source || emsFile) && (
               <div className="sow-loaded">
                 <FileSpreadsheet size={18} />
                 <span>
                   <strong>
-                    {sources.includes(source)
-                      ? "Loaded from project"
-                      : "Uploaded schedule"}
+                    {source ? "Uploaded schedule" : "Loaded from project"}
                   </strong>
-                  <small title={path(source)}>{display(source)}</small>
+                  {source ? (
+                    <small title={path(source)}>{display(source)}</small>
+                  ) : (
+                    <small title={emsFile?.fileName}>{emsFile?.fileName}</small>
+                  )}
                 </span>
               </div>
             )}
@@ -714,20 +690,25 @@ export default function ScheduleWorkspace({
                 <FolderOpen size={14} /> Project documents
               </span>
               <select
-                value={source && sources.includes(source) ? path(source) : ""}
-                onChange={(e) =>
-                  setSource(sources.find((f) => path(f) === e.target.value))
-                }
+                value={source ? "" : String(emsIndex)}
+                disabled={!projectFiles.length}
+                onChange={(e) => {
+                  const index = Number(e.target.value);
+                  setEmsIndex(index);
+                  if (index >= 0) setSource(undefined);
+                  tell("");
+                }}
               >
-                <option value="">Select a project document</option>
-                {sources.map((f, i) => (
-                  <option key={i} value={path(f)}>
-                    {display(f)}
-                    {sources.some(
-                      (other, j) => i !== j && display(other) === display(f),
-                    )
-                      ? " — " + path(f)
-                      : ""}
+                <option value="-1">
+                  {!sowProject.project
+                    ? "Loading project schedules…"
+                    : projectFiles.length
+                      ? "Select a project document"
+                      : "No schedule in this project yet"}
+                </option>
+                {projectFiles.map((f, i) => (
+                  <option key={i} value={i}>
+                    {f.fileName}
                   </option>
                 ))}
               </select>
@@ -772,8 +753,43 @@ export default function ScheduleWorkspace({
           <Step
             number={2}
             title="Specification & Drawings"
-            hint={evidence.length ? String(evidence.length) : "Optional"}
+            open={supportingCount > 0}
+            hint={
+              !supporting && !supportingCount
+                ? "Loading…"
+                : supportingCount
+                  ? supportingCount + (supportingCount === 1 ? " file" : " files")
+                  : "Optional"
+            }
           >
+            <div className="sow-project-docs">
+              <span>
+                <FolderOpen size={14} /> From this project
+              </span>
+              <div>
+                {(["Specifications", "Drawings"] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    disabled={!supporting}
+                    onClick={() => setDocsDialog(kind)}
+                  >
+                    {kind}
+                    {supporting &&
+                      ` (${(kind === "Drawings" ? supporting.drawings : supporting.specifications).length})`}
+                  </button>
+                ))}
+              </div>
+              {!supporting ? (
+                <small>Loading specifications and drawings…</small>
+              ) : (
+                sowProject.supportingError && (
+                  <small role="alert" className="sow-error">
+                    {sowProject.supportingError}
+                  </small>
+                )
+              )}
+            </div>
             <label>
               Upload specifications
               <input
@@ -793,14 +809,8 @@ export default function ScheduleWorkspace({
               />
             </label>
             <div className="sow-doc-list">
-              {pool
-                .filter(
-                  (f) =>
-                    f !== source &&
-                    (!pricing.test(display(f)) ||
-                      extra.includes(f) ||
-                      evidence.includes(path(f))),
-                )
+              {extra
+                .filter((f) => f !== source)
                 .map((f, i) => (
                   <label key={i}>
                     <input
@@ -1676,6 +1686,17 @@ export default function ScheduleWorkspace({
           )}
         </div>
       </div>
+      {docsDialog && supporting && (
+        <SupportingDocsDialog
+          title={docsDialog}
+          files={
+            docsDialog === "Drawings"
+              ? supporting.drawings
+              : supporting.specifications
+          }
+          onClose={() => setDocsDialog(null)}
+        />
+      )}
     </section>
   );
 }

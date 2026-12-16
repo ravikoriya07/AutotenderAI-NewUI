@@ -1573,3 +1573,156 @@
     max-height: max(320px, calc(100dvh - 465px));
   }
 }
+.sow-project-docs {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  margin: 2px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.sow-project-docs > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sow-project-docs > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sow-step .sow-project-docs button {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+.sow-project-docs small {
+  font-size: 11px;
+}
+.sow-intake .sow-step summary small {
+  white-space: nowrap;
+}
+.sow-module small.sow-error {
+  color: #c2413b;
+}
+.dark .sow-module small.sow-error {
+  color: #ff9d97;
+}
+.sow-docs-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, 94vw);
+  max-height: min(640px, 85dvh);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 60px #1b16242e;
+}
+.sow-docs-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.sow-docs-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+.sow-docs-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px 12px;
+}
+.sow-docs-dialog h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.sow-docs-dialog h3 span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+}
+.sow-docs-dialog header button {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.sow-docs-dialog header button:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.sow-docs-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 18px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--muted);
+}
+.sow-docs-search:focus-within {
+  border-color: var(--accent);
+}
+.sow-module .sow-docs-search input {
+  flex: 1;
+  border: 0 !important;
+  padding: 9px 0 !important;
+  background: transparent !important;
+  outline: none;
+}
+.sow-docs-dialog .sow-docs-count {
+  margin: 8px 18px 2px;
+  font-size: 11px;
+}
+.sow-docs-dialog ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 10px 12px;
+  overflow: auto;
+  list-style: none;
+}
+.sow-docs-dialog li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.sow-docs-dialog li:hover {
+  background: var(--soft);
+}
+.sow-docs-dialog li svg {
+  flex: none;
+  color: var(--accent);
+}
+.sow-docs-dialog li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sow-docs-empty {
+  margin: 0;
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
