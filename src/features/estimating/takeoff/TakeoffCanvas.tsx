@@ -1,0 +1,493 @@
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Loader2, Maximize, Minus, Plus } from "lucide-react";
+import { openDrawingPdf } from "../../../shared/pdfText";
+import type { TakeoffTool } from "./TakeoffToolbar";
+
+type Viewport = { width: number; height: number };
+type PdfPage = {
+  getViewport(options: { scale: number }): Viewport;
+  render(options: {
+    canvas: HTMLCanvasElement;
+    viewport: Viewport;
+    transform?: number[];
+  }): {
+    promise: Promise<void>;
+    cancel(): void;
+  };
+  cleanup(): void;
+};
+type PdfDocument = {
+  numPages: number;
+  getPage(n: number): Promise<PdfPage>;
+  destroy(): Promise<void>;
+};
+type PageSize = { page: PdfPage; width: number; height: number };
+/** Where the drawing sits: `scale` is the zoom (1 = page as wide as the canvas). */
+type View = { scale: number; x: number; y: number };
+
+// Same limits as the live app's canvas.
+const MAX_CANVAS_EDGE = 8192;
+const MAX_BASE_FIT = 4;
+const ZOOM_MIN = 0.1;
+const ZOOM_MAX = 10;
+// Gap between pages and around the stack, at zoom 1 (they grow with the zoom).
+const PAGE_GAP = 12;
+const PAD = 8;
+// Room kept free for the zoom bar on top and the toolbar below when fitting.
+const FIT_TOP = 56;
+const FIT_BOTTOM = 84;
+const FIT_SIDE = 20;
+// How long the wheel must rest before the drawing is redrawn sharp.
+const SETTLE_MS = 140;
+
+const clampZoom = (s: number) => Math.min(Math.max(s, ZOOM_MIN), ZOOM_MAX);
+
+function loadError(err: unknown) {
+  const name = err instanceof Error ? err.name : "";
+  return name === "PasswordException"
+    ? "This PDF requires a password."
+    : "Could not render this PDF. Please choose another file.";
+}
+
+/**
+ * The drawing canvas, like the live app's: every page of the PDF stacked,
+ * mouse wheel zooms at the cursor, the Pan tool drags. Zooming moves the
+ * already-drawn pages at once (CSS), then redraws them sharp at the new size
+ * when the wheel rests, so it stays smooth on large drawings.
+ */
+export function TakeoffCanvas({
+  file,
+  tool,
+}: {
+  file: File;
+  tool: TakeoffTool;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const percent = useRef<HTMLSpanElement>(null);
+  const [pages, setPages] = useState<PageSize[]>([]);
+  const [error, setError] = useState("");
+  const [width, setWidth] = useState(0);
+  // The zoom the pages are laid out and drawn at; the live view may differ
+  // while a zoom gesture is running.
+  const [drawn, setDrawn] = useState(1);
+  // Bumps when the view comes to rest, so very zoomed pages redraw the part on screen.
+  const [rest, setRest] = useState(0);
+  const view = useRef<View>({ scale: 1, x: 0, y: 0 });
+  const drawnRef = useRef(drawn);
+  drawnRef.current = drawn;
+  const fitted = useRef(false);
+  const settle = useRef(0);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    let live = true,
+      doc: PdfDocument | undefined;
+    setPages([]);
+    setError("");
+    fitted.current = false;
+    openDrawingPdf(file)
+      .then(async (opened) => {
+        doc = opened as unknown as PdfDocument;
+        if (!live) return void doc.destroy();
+        const list: PageSize[] = [];
+        for (let n = 1; n <= doc.numPages; n++) {
+          const page = await doc.getPage(n);
+          const vp = page.getViewport({ scale: 1 });
+          list.push({ page, width: vp.width, height: vp.height });
+        }
+        if (live) setPages(list);
+      })
+      .catch((err: unknown) => {
+        if (live) setError(loadError(err));
+      });
+    return () => {
+      live = false;
+      void doc?.destroy();
+    };
+  }, [file]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() =>
+      setWidth(Math.max(0, el.clientWidth - 2 * FIT_SIDE)),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /** Page size on screen at zoom 1: as wide as the canvas (capped like old). */
+  const baseSize = useCallback(
+    (p: PageSize) => {
+      const fit = Math.min(width / p.width, MAX_BASE_FIT);
+      return { w: p.width * fit, h: p.height * fit };
+    },
+    [width],
+  );
+
+  const paint = useCallback(() => {
+    const { scale, x, y } = view.current;
+    if (content.current)
+      content.current.style.transform = `translate(${x}px, ${y}px) scale(${
+        scale / drawnRef.current
+      })`;
+    if (percent.current)
+      percent.current.textContent = Math.round(scale * 100) + "%";
+  }, []);
+
+  /** Apply a new view now; redraw the pages sharp once zooming rests. */
+  const show = useCallback(
+    (next: View) => {
+      view.current = { ...next, scale: clampZoom(next.scale) };
+      paint();
+      window.clearTimeout(settle.current);
+      settle.current = window.setTimeout(() => {
+        if (view.current.scale !== drawnRef.current)
+          setDrawn(view.current.scale);
+        setRest((n) => n + 1);
+      }, SETTLE_MS);
+    },
+    [paint],
+  );
+  useEffect(() => () => window.clearTimeout(settle.current), []);
+  // Layout changed size with `drawn`: reset the CSS scale in the same frame.
+  useLayoutEffect(paint, [drawn, paint]);
+
+  /** Zoom by `factor` keeping the point (px, py) of the canvas still. */
+  const zoomAt = useCallback(
+    (factor: number, px: number, py: number) => {
+      const { scale, x, y } = view.current;
+      const next = clampZoom(scale * factor);
+      const k = next / scale;
+      show({ scale: next, x: px - (px - x) * k, y: py - (py - y) * k });
+    },
+    [show],
+  );
+
+  const fit = useCallback(() => {
+    const el = box.current;
+    if (!el || !pages.length || width <= 0) return;
+    const first = baseSize(pages[0]);
+    const stackW = Math.max(...pages.map((p) => baseSize(p).w)) + 2 * PAD;
+    const pageH = first.h + 2 * PAD;
+    const roomW = el.clientWidth - 2 * FIT_SIDE;
+    const roomH = el.clientHeight - FIT_TOP - FIT_BOTTOM;
+    if (roomW <= 0 || roomH <= 0) return;
+    const scale = clampZoom(Math.min(roomW / stackW, roomH / pageH, 1));
+    window.clearTimeout(settle.current);
+    view.current = {
+      scale,
+      x: (el.clientWidth - stackW * scale) / 2,
+      y: FIT_TOP + Math.max(0, (roomH - pageH * scale) / 2),
+    };
+    if (scale === drawnRef.current) paint();
+    else setDrawn(scale);
+    setRest((n) => n + 1);
+  }, [pages, width, baseSize, paint]);
+
+  // First time the pages are known, fit the first page in view (like old).
+  useEffect(() => {
+    if (fitted.current || !pages.length || width <= 0) return;
+    fitted.current = true;
+    fit();
+  }, [pages, width, fit]);
+
+  // Wheel / trackpad zoom at the cursor (non-passive so the page never scrolls).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      // Pinch on a trackpad arrives as ctrl+wheel with small steps.
+      const speed = e.ctrlKey ? 0.01 : 0.0018;
+      const step = Math.max(-0.5, Math.min(0.5, -e.deltaY * unit * speed));
+      zoomAt(Math.exp(step), e.clientX - r.left, e.clientY - r.top);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomAt]);
+
+  // Pan tool drags with mouse, pen or one finger; two fingers pinch-zoom and
+  // move in any tool; the middle mouse button pans in any tool.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ x: number; y: number; d: number } | null>(null);
+  function gestureState() {
+    const pts = [...pointers.current.values()];
+    if (!pts.length) return null;
+    const x = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+    const y = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+    const d =
+      pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+    return { x, y, d };
+  }
+  function local(e: React.PointerEvent) {
+    const r = box.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    const touch = e.pointerType === "touch";
+    // Fingers are always tracked so a second finger can start a pinch.
+    if (!touch && e.button !== 1 && !(e.button === 0 && tool === "hand"))
+      return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, local(e));
+    gesture.current = gestureState();
+    if (!touch || tool === "hand" || pointers.current.size > 1)
+      setDragging(true);
+  }
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, local(e));
+    const now = gestureState(),
+      before = gesture.current;
+    if (!now || !before) return;
+    const moves =
+      e.pointerType !== "touch" || tool === "hand" || pointers.current.size > 1;
+    if (!moves) {
+      gesture.current = now;
+      return;
+    }
+    const { scale, x, y } = view.current;
+    let next: View = {
+      scale,
+      x: x + now.x - before.x,
+      y: y + now.y - before.y,
+    };
+    if (now.d > 0 && before.d > 0) {
+      const target = clampZoom(scale * (now.d / before.d));
+      const k = target / scale;
+      next = {
+        scale: target,
+        x: now.x - (now.x - next.x) * k,
+        y: now.y - (now.y - next.y) * k,
+      };
+    }
+    gesture.current = now;
+    show(next);
+  }
+  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!pointers.current.delete(e.pointerId)) return;
+    gesture.current = gestureState();
+    if (!pointers.current.size) {
+      setDragging(false);
+      setRest((n) => n + 1);
+    }
+  }
+
+  const center = (factor: number) => {
+    const el = box.current;
+    if (el) zoomAt(factor, el.clientWidth / 2, el.clientHeight / 2);
+  };
+  const analysing = tool !== "pointer" && tool !== "hand";
+  return (
+    <>
+      <div className="to-control" role="group" aria-label="Zoom">
+        <button aria-label="Zoom out" onClick={() => center(1 / 1.25)}>
+          <Minus size={14} />
+        </button>
+        <span className="to-zoom" ref={percent} aria-live="off">
+          100%
+        </span>
+        <button aria-label="Zoom in" onClick={() => center(1.25)}>
+          <Plus size={14} />
+        </button>
+        <span className="to-spacer" />
+        <button aria-label="Fit drawing" title="Fit drawing" onClick={fit}>
+          <Maximize size={13} />
+        </button>
+      </div>
+      <div
+        ref={box}
+        className="to-canvas"
+        data-tool={tool}
+        data-dragging={dragging}
+        data-analysing={analysing}
+        title="Scroll wheel: zoom in/out. Hand tool: drag to pan."
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onAuxClick={(e) => e.button === 1 && e.preventDefault()}
+      >
+        {error ? (
+          <div className="to-empty" role="alert">
+            {error}
+          </div>
+        ) : !pages.length || width <= 0 ? (
+          <div className="to-empty" role="status" aria-label="Loading drawing">
+            <Loader2 size={30} className="to-spin" />
+          </div>
+        ) : (
+          <div
+            ref={content}
+            className="to-stack"
+            style={{ padding: PAD * drawn, gap: PAGE_GAP * drawn }}
+          >
+            {pages.map((p, i) => {
+              const size = baseSize(p);
+              return (
+                <DrawingPage
+                  key={i}
+                  number={i + 1}
+                  page={p.page}
+                  width={size.w * drawn}
+                  height={size.h * drawn}
+                  root={box}
+                  rest={rest}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * One PDF page. Draws into a fresh canvas and swaps it in when ready, so the
+ * previous (stretched) picture stays on screen while the sharp one renders.
+ * Pages outside the visible area wait until they scroll into view. When the
+ * page is too big for one canvas (very high zoom), the part on screen is drawn
+ * again at full sharpness on top, each time the view comes to rest.
+ */
+const DrawingPage = memo(function DrawingPage({
+  number,
+  page,
+  width,
+  height,
+  root,
+  rest,
+}: {
+  number: number;
+  page: PdfPage;
+  width: number;
+  height: number;
+  root: React.RefObject<HTMLDivElement | null>;
+  rest: number;
+}) {
+  const holder = useRef<HTMLDivElement>(null);
+  const whole = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => setVisible(entry.isIntersecting),
+      { root: root.current, rootMargin: "100%" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [root]);
+  useEffect(() => {
+    const el = whole.current;
+    if (!el || !visible || width <= 0 || height <= 0) return;
+    const ratio = window.devicePixelRatio || 1;
+    const sharp = Math.min(
+      ratio,
+      MAX_CANVAS_EDGE / width,
+      MAX_CANVAS_EDGE / height,
+    );
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: (width / base.width) * sharp });
+    const w = Math.floor(viewport.width),
+      h = Math.floor(viewport.height);
+    // Already at the size limit: the same bitmap would come out again.
+    const current = el.firstElementChild as HTMLCanvasElement | null;
+    if (current && current.width === w && current.height === h) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const task = page.render({ canvas, viewport });
+    let done = false;
+    task.promise
+      .then(() => {
+        done = true;
+        el.replaceChildren(canvas);
+      })
+      .catch(() => {
+        /* cancelled by a newer zoom, or the document closed */
+      });
+    return () => {
+      if (!done) task.cancel();
+    };
+  }, [page, width, height, visible]);
+  useEffect(() => {
+    const el = detail.current,
+      pageEl = holder.current,
+      rootEl = root.current;
+    if (!el || !pageEl || !rootEl || !visible || width <= 0) return;
+    const ratio = window.devicePixelRatio || 1;
+    if (Math.max(width, height) * ratio <= MAX_CANVAS_EDGE) {
+      el.replaceChildren();
+      return;
+    }
+    const pr = pageEl.getBoundingClientRect(),
+      rr = rootEl.getBoundingClientRect();
+    const k = pr.width / width;
+    const left = Math.max(pr.left, rr.left),
+      top = Math.max(pr.top, rr.top),
+      right = Math.min(pr.right, rr.right),
+      bottom = Math.min(pr.bottom, rr.bottom);
+    if (right <= left || bottom <= top || k <= 0) {
+      el.replaceChildren();
+      return;
+    }
+    // The visible part, in page pixels.
+    const x = (left - pr.left) / k,
+      y = (top - pr.top) / k,
+      w = (right - left) / k,
+      h = (bottom - top) / k;
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: (width / base.width) * ratio });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(w * ratio);
+    canvas.height = Math.ceil(h * ratio);
+    Object.assign(canvas.style, {
+      left: (x / width) * 100 + "%",
+      top: (y / height) * 100 + "%",
+      width: (canvas.width / ratio / width) * 100 + "%",
+      height: (canvas.height / ratio / height) * 100 + "%",
+    });
+    const task = page.render({
+      canvas,
+      viewport,
+      transform: [1, 0, 0, 1, -x * ratio, -y * ratio],
+    });
+    let done = false;
+    task.promise
+      .then(() => {
+        done = true;
+        el.replaceChildren(canvas);
+      })
+      .catch(() => {
+        /* superseded by a newer view */
+      });
+    return () => {
+      if (!done) task.cancel();
+    };
+  }, [page, width, height, visible, rest, root]);
+  return (
+    <div
+      ref={holder}
+      className="to-page"
+      data-page={number}
+      style={{ width, height }}
+    >
+      <div ref={whole} className="to-page-whole" />
+      <div ref={detail} className="to-page-detail" />
+    </div>
+  );
+});

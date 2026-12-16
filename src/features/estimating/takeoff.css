@@ -98,47 +98,63 @@ body:has(.takeoff) .app-content > header {
   box-shadow: inset 0 2px 6px #2c29221b;
   overflow: hidden;
 }
-.to-main,
-.to-viewport {
+.to-main {
   position: absolute;
   inset: 0;
 }
-.to-viewport {
-  overflow: auto;
-  padding: 32px clamp(26px, 10vw, 170px) 90px;
+/* The drawing canvas: pages are moved with a transform (pan / zoom), never scrolled. */
+.to-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #bbb9b5 transparent;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.to-paper {
-  margin: 0 auto;
+.to-canvas[data-tool="hand"] {
+  cursor: grab;
+}
+.to-canvas[data-dragging="true"] {
+  cursor: grabbing;
+}
+.to-canvas[data-analysing="true"] {
+  cursor: crosshair;
+}
+.to-stack {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.to-page {
   position: relative;
+  flex: none;
   background: white;
   box-shadow: 0 12px 42px #251c1416;
 }
-.to-paper > svg,
-.to-bitmap,
-.to-bitmap canvas {
+.to-page-whole,
+.to-page-detail {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.to-page-whole canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
 }
-.to-paper > svg {
-  pointer-events: none;
-  overflow: visible;
-}
-.mode-draw .to-paper {
-  cursor: crosshair;
-  touch-action: manipulation;
-}
-.mode-pan {
-  cursor: grab;
-  touch-action: none;
-}
-.mode-pan:active {
-  cursor: grabbing;
+.to-page-detail canvas {
+  position: absolute;
+  display: block;
 }
 .to-empty {
   height: 100%;
@@ -168,8 +184,7 @@ body:has(.takeoff) .app-content > header {
 .to-side,
 .to-saved,
 .to-tools,
-.to-control,
-.to-inspector {
+.to-control {
   background: var(--to-paper);
   border: 1px solid var(--to-line);
   box-shadow: var(--to-shadow);
@@ -359,9 +374,7 @@ body:has(.takeoff) .app-content > header {
   border-bottom: 1px solid var(--to-line);
 }
 .to-drawer-actions button,
-.to-form button,
-.to-confirm button,
-.to-undo {
+.to-confirm button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -440,8 +453,7 @@ body:has(.takeoff) .app-content > header {
   margin: 5px 4px 0 0;
 }
 .to-tools,
-.to-control,
-.to-inspector {
+.to-control {
   position: absolute;
   z-index: 2;
   left: 50%;
@@ -456,6 +468,20 @@ body:has(.takeoff) .app-content > header {
   border-radius: 17px;
   padding: 5px 6px;
   max-width: calc(100% - 20px);
+}
+.to-tools > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.to-tools-divider {
+  flex: none;
+  width: 1px;
+  height: 28px;
+  margin: 0 4px;
+  border-radius: 1px;
+  background: var(--to-line);
 }
 .to-tools button {
   display: grid;
@@ -502,45 +528,10 @@ body:has(.takeoff) .app-content > header {
   background: var(--to-line);
   margin: 0 4px;
 }
-.to-inspector {
-  bottom: 81px;
-  width: max-content;
-  max-width: min(420px, calc(100% - 20px));
-  border-radius: 14px;
-  padding: 10px 13px;
-  line-height: 1.4;
-  font-size: 12px;
-}
-.to-form {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.to-form label {
-  display: grid;
-  gap: 2px;
-  font-size: 10px;
-}
-.to-form input {
-  width: 9rem;
-  border: 1px solid var(--to-line);
-  border-radius: 7px;
-  padding: 5px 7px;
-  background: var(--to-paper);
-  font-size: 12px;
-}
-.to-form strong {
-  align-self: center;
-}
-.to-form small,
-.to-status {
-  color: var(--to-muted);
-  font-size: 11px;
-}
-.to-undo {
-  margin-top: 5px;
+.to-zoom {
+  min-width: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .dark .takeoff {
   --to-paper: #252522;
@@ -590,9 +581,6 @@ body:has(.takeoff) .app-content > header {
     transform: none;
     top: 18px;
   }
-  .to-viewport {
-    padding: 66px 9px 84px;
-  }
   .to-tools {
     overflow-x: auto;
     justify-content: flex-start;
@@ -604,9 +592,6 @@ body:has(.takeoff) .app-content > header {
     min-width: 37px;
     padding-inline: 4px;
     font-size: 9px;
-  }
-  .to-inspector {
-    bottom: 70px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -654,9 +639,6 @@ body:has(.takeoff) .app-content > header {
   }
   .dark .to-main {
     background: #3b3a37;
-  }
-  .to-viewport {
-    padding: 54px 14px 90px;
   }
   .to-saved {
     grid-area: 1/2;
