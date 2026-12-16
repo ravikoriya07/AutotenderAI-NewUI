@@ -1308,25 +1308,6 @@
   border-right: 0;
   border-bottom: 1px solid var(--line);
 }
-.sow-setup-switch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 16px;
-  background: var(--paper);
-  color: var(--ink);
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-  font-weight: 600;
-}
-.sow-setup-switch svg:last-child {
-  margin-left: auto;
-}
-.sow-setup-switch[aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
-}
 .sow-view-picker {
   display: none;
 }
@@ -1841,9 +1822,6 @@
   background: var(--paper);
   color: var(--ink);
   border-color: var(--line);
-}
-.sow-module .sow-metric.is-static:hover {
-  text-decoration: none;
 }
 .sow-sheets {
   display: flex;

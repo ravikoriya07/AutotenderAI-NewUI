@@ -20,7 +20,6 @@ import {
   FileSpreadsheet,
   Package,
   Search,
-  PanelLeft,
   Send,
   Upload,
   Check,
@@ -217,8 +216,7 @@ export default function ScheduleWorkspace({
   const [draftNotice, setDraftNotice] = useState("");
   const [busy, setBusy] = useState(false),
     [message, tell] = useState(""),
-    [report, setReport] = useState<ReviewReport | null>(null),
-    [setupChoice, setSetupChoice] = useState<boolean>();
+    [report, setReport] = useState<ReviewReport | null>(null);
   const workspace = useRef<HTMLElement>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -230,10 +228,6 @@ export default function ScheduleWorkspace({
     return () => observer.disconnect();
   }, []);
   const hasResults = rows.length > 0 || Boolean(split);
-  const setup = setupChoice ?? (!compact || !hasResults);
-  function toggleSetup() {
-    setSetupChoice(!setup);
-  }
   const ticket = useRef(0),
     checkVersion = useRef(0),
     revisionVersion = useRef(0);
@@ -418,7 +412,6 @@ export default function ScheduleWorkspace({
           .map((r) => r.ref),
       );
       setDelta(null);
-      setSetupChoice(undefined);
       setPage(0);
       setTab("Trade Documents");
       tell(
@@ -661,7 +654,6 @@ export default function ScheduleWorkspace({
       if (controller.signal.aborted) return;
       setSplitOverride(result);
       setRunCount((n) => n + 1);
-      setSetupChoice(undefined);
       setSplitRun(null);
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -677,7 +669,6 @@ export default function ScheduleWorkspace({
     setSource(undefined);
     setSplitOverride(null);
     setRunError("");
-    setSetupChoice(undefined);
   }
   const tabIcons = [
     ClipboardList,
@@ -761,27 +752,12 @@ export default function ScheduleWorkspace({
           <span title={title}>{title}</span>
         </div>
       </header>
-      {compact && hasResults && (
-        <button
-          className="sow-setup-switch"
-          aria-expanded={setup}
-          aria-controls="sow-inputs"
-          onClick={toggleSetup}
-        >
-          <PanelLeft size={16} />
-          {setup ? "Hide setup" : "Split settings"}
-          <ChevronDown size={15} />
-        </button>
-      )}
       <div
         className={
-          "sow-workspace-grid" +
-          (setup ? " with-source" : "") +
-          (compact ? " is-compact" : "")
+          "sow-workspace-grid with-source" + (compact ? " is-compact" : "")
         }
       >
         <aside
-          hidden={!setup}
           id="sow-inputs"
           className="sow-intake"
           aria-label="Schedule setup"
@@ -1098,14 +1074,7 @@ export default function ScheduleWorkspace({
               finished={saved.phase === "finishing"}
             />
           ) : split ? (
-            <SplitResults
-              key={runCount}
-              split={split}
-              onNewSplit={newSplit}
-              compact={compact}
-              setup={setup}
-              onToggleSetup={toggleSetup}
-            />
+            <SplitResults key={runCount} split={split} onNewSplit={newSplit} />
           ) : (
             <>
               {rows.length > 0 && (
@@ -1117,16 +1086,6 @@ export default function ScheduleWorkspace({
                       {trades.length} packages
                     </small>
                   </div>
-                  {!compact && (
-                    <button
-                      aria-expanded={setup}
-                      aria-controls="sow-inputs"
-                      onClick={toggleSetup}
-                    >
-                      <PanelLeft size={14} />
-                      {setup ? "Hide setup" : "Split settings"}
-                    </button>
-                  )}
                   <button
                     onClick={() =>
                       void downloadPackages(project, rows).catch(() =>
@@ -1240,7 +1199,6 @@ export default function ScheduleWorkspace({
                   <div className="sow-actions">
                     <button
                       onClick={() => {
-                        setSetupChoice(true);
                         requestAnimationFrame(() => {
                           const section =
                             document.getElementById("sow-supporting");
