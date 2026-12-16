@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ChevronDown,
   FolderClosed,
+  Loader2,
   PanelLeft,
   SlidersHorizontal,
   X,
@@ -26,11 +27,14 @@ import {
   Search,
   Trash2,
   Undo2,
-  Upload,
 } from "lucide-react";
 import { aiAvailable, askAI } from "../../shared/ai";
-import { addDrawingSource, getSources } from "../../shared/sourceStore";
-import { documentPath } from "../../shared/tenderPack";
+import {
+  fetchTakeoffDrawing,
+  fetchTakeoffDrawingTree,
+  takeoffTreeErrorMessage,
+  type DrawingNode,
+} from "@/services/takeoffService";
 import { measure, roomOutline, similarSymbols } from "./takeoffGeometry";
 import { saveWork, type Point, type Trace, type Work } from "./work";
 import { useDrawing } from "./useDrawing";
@@ -69,90 +73,131 @@ type Props = {
   children: React.ReactNode;
   onBack: () => void;
   id: string;
-  editable: boolean;
+  projectName: string;
   work: Work;
   onExport: () => void;
 };
-const keyOf = (file: File) =>
-  JSON.stringify([documentPath(file), file.size, file.lastModified]);
+type PdfPhase = "idle" | "loading" | "ready" | "error";
 const filename = (path: string) => path.split(/[\\/]/).pop() || path;
-const supported = (file: File) => /\.(?:pdf|png|jpe?g|webp)$/i.test(file.name);
-const likelyDrawing = (file: File) =>
-  /(?:drawings?|floor.?plans?|elevations?|sections?\s+[a-z]-[a-z]|(?:^|[/\\])(?:GA|A|DR)[_-]?\d)/i.test(
-    documentPath(file),
-  ) && !/drawing register|drawing list/i.test(file.name);
-const sampleKey = "sample-ground-floor";
-const squareMetres = "m\u00b2";
+const squareMetres = "m²";
+
+// The open drawing lives in the URL (?path=pdfs/…) so a refresh reopens it,
+// like the live app.
+function pathFromUrl() {
+  return new URLSearchParams(window.location.search).get("path")?.trim() || "";
+}
+function writePathToUrl(path: string) {
+  const url = new URL(window.location.href);
+  if (path) url.searchParams.set("path", path);
+  else url.searchParams.delete("path");
+  window.history.replaceState(
+    window.history.state,
+    "",
+    url.pathname + url.search + url.hash,
+  );
+}
+function drawingFiles(nodes: DrawingNode[]): DrawingNode[] {
+  return nodes.flatMap((n) =>
+    n.kind === "file" ? [n] : drawingFiles(n.children),
+  );
+}
+/** Folders and files whose name contains the search, with their parents. */
+function filterTree(nodes: DrawingNode[], query: string): DrawingNode[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return nodes;
+  return nodes.flatMap((n) => {
+    if (n.kind === "file") return n.label.toLowerCase().includes(q) ? [n] : [];
+    if (n.label.toLowerCase().includes(q)) return [n];
+    const children = filterTree(n.children, q);
+    return children.length ? [{ ...n, children }] : [];
+  });
+}
+
 export function QuantityTakeoffWorkspace({
   id,
-  editable,
+  projectName,
   work,
   onExport,
   onBack,
   children,
 }: Props) {
-  const [files, setFiles] = useState<File[]>([]),
-    [selected, choose] = useState(""),
+  const [tree, setTree] = useState<DrawingNode[]>([]),
+    [loading, setLoading] = useState(true),
+    [treeError, setTreeError] = useState("");
+  const [selected, choose] = useState(pathFromUrl),
     [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true),
-    [message, tell] = useState(""),
-    [query, search] = useState(""),
-    [all, showAll] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const [pdf, setPdf] = useState<File>(),
+    [pdfPhase, setPdfPhase] = useState<PdfPhase>("idle");
+  const [message, tell] = useState(""),
+    [query, search] = useState("");
   useEffect(() => {
-    let active = true;
-    void getSources(id)
-      .then((sources) => {
-        if (!active) return;
-        const docs = sources.filter(supported).sort(
-          (a, b) =>
-            Number(likelyDrawing(b)) - Number(likelyDrawing(a)) ||
-            documentPath(a).localeCompare(documentPath(b), undefined, {
-              numeric: true,
-            }),
-        );
-        setFiles(docs);
-        choose(
-          docs.length ? keyOf(docs[0]) : id === "sample-0" ? sampleKey : "",
-        );
-      })
-      .catch(() => {
-        if (active) tell("Could not read the saved drawings on this device.");
+    const ac = new AbortController();
+    setLoading(true);
+    setTreeError("");
+    fetchTakeoffDrawingTree(id, ac.signal)
+      .then(setTree)
+      .catch((err: unknown) => {
+        if (ac.signal.aborted) return;
+        setTree([]);
+        setTreeError(takeoffTreeErrorMessage(err));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!ac.signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => ac.abort();
   }, [id]);
-  const file = files.find((f) => keyOf(f) === selected),
-    sample = id === "sample-0" && selected === sampleKey;
+  useEffect(() => {
+    writePathToUrl(selected);
+    setPdf(undefined);
+    if (!selected) {
+      setPdfPhase("idle");
+      return;
+    }
+    const ac = new AbortController();
+    setPdfPhase("loading");
+    fetchTakeoffDrawing(id, selected, ac.signal)
+      .then((blob) => {
+        if (ac.signal.aborted) return;
+        if (!blob) {
+          setPdfPhase("error");
+          return;
+        }
+        setPdf(
+          new File([blob], filename(selected), {
+            type: blob.type || "application/pdf",
+          }),
+        );
+        setPdfPhase("ready");
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) setPdfPhase("error");
+      });
+    return () => ac.abort();
+  }, [id, selected]);
+  const files = useMemo(() => drawingFiles(tree), [tree]);
+  const file = pdfPhase === "ready" ? pdf : undefined;
   const sheet = JSON.stringify([selected, page]);
-  const title = sample
-    ? "Northbridge - Ground floor"
-    : file
-      ? documentPath(file)
-      : "";
+  const title = file ? selected : "";
   const [sidebar, setSidebar] = useState(false);
   const [saved, setSaved] = useState(false);
   const controls = useRef<SheetControls>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [picked, pick] = useState("");
-  function selectFile(key: string, n = 1) {
-    choose(key);
+  function selectFile(path: string, n = 1) {
+    // Clicking the open drawing again closes it, like the live app.
+    choose(path === selected && n === 1 ? "" : path);
     setPage(n);
     pick("");
     tell("");
     if (window.innerWidth < 780) setSidebar(false);
   }
   function selectItem(trace: Trace) {
-    const [fileKey, n] = JSON.parse(trace.sheet) as [string, number];
-    if (fileKey !== sampleKey && !files.some((f) => keyOf(f) === fileKey)) {
-      tell("This drawing is unavailable on this device.");
+    const [path, n] = JSON.parse(trace.sheet) as [string, number];
+    if (!files.some((f) => f.path === path)) {
+      tell("This drawing is unavailable in this project.");
       return;
     }
-    choose(fileKey);
+    choose(path);
     setPage(n);
     pick(trace.id);
     if (window.innerWidth < 780) setSaved(false);
@@ -188,10 +233,7 @@ export function QuantityTakeoffWorkspace({
               unit,
               source,
             })),
-          drawings: files
-            .filter(likelyDrawing)
-            .slice(0, 200)
-            .map((f) => filename(documentPath(f))),
+          drawings: files.slice(0, 200).map((f) => f.label),
         }),
       );
       if (current !== controls.current)
@@ -214,26 +256,23 @@ export function QuantityTakeoffWorkspace({
         .filter(Boolean);
       const matches = files.filter(
         (f) =>
-          words.length &&
-          words.every((w) =>
-            filename(documentPath(f)).toLowerCase().includes(w),
-          ),
+          words.length && words.every((w) => f.label.toLowerCase().includes(w)),
       );
       const exact = files.filter((f) =>
-        [documentPath(f), filename(documentPath(f))].some(
-          (n) => n.toLowerCase() === arg.toLowerCase(),
-        ),
+        [f.path, f.label].some((n) => n.toLowerCase() === arg.toLowerCase()),
       );
       const candidates = exact.length ? exact : matches;
       if (candidates.length === 1) {
-        selectFile(keyOf(candidates[0]));
-        return "Opened " + documentPath(candidates[0]) + ".";
+        choose(candidates[0].path);
+        setPage(1);
+        pick("");
+        return "Opened " + candidates[0].path + ".";
       }
       return candidates.length
         ? "Which drawing? Include its revision or number.\n" +
             candidates
               .slice(0, 8)
-              .map((f) => documentPath(f))
+              .map((f) => f.path)
               .join("\n")
         : "No project drawing matches “" + arg + "”.";
     }
@@ -273,22 +312,9 @@ export function QuantityTakeoffWorkspace({
     }
     if (action.type === "current")
       return title ? filename(title) + " · Sheet " + page : "No sheet is open.";
-    return current ? current.execute(action) : "Open or add a drawing first.";
+    return current ? current.execute(action) : "Open a drawing first.";
   }
-  const hasDrawings = files.some(likelyDrawing);
-  const visible = files.filter(
-    (f) =>
-      (all ||
-        query ||
-        !hasDrawings ||
-        likelyDrawing(f) ||
-        keyOf(f) === selected) &&
-      documentPath(f).toLowerCase().includes(query.toLowerCase()),
-  );
-  const folders = useMemo(
-    () => groupDrawings(visible),
-    [files, all, query, selected, hasDrawings],
-  );
+  const visible = useMemo(() => filterTree(tree, query), [tree, query]);
   return (
     <section className="takeoff" aria-label="Quantity Takeoff">
       <header className="to-head">
@@ -444,71 +470,43 @@ export function QuantityTakeoffWorkspace({
             </button>
             {sidebar && (
               <aside className="to-side" aria-label="Drawing layers">
+                {projectName && (
+                  <p className="to-project" title={projectName}>
+                    {projectName}
+                  </p>
+                )}
                 <div className="to-panel-title">
                   <h3>Layers</h3>
-                  {editable && (
+                </div>
+                <div className="to-files">
+                  {loading ? (
+                    <p className="to-tree-note" role="status">
+                      <Loader2 size={18} className="to-spin" />
+                      Loading tree…
+                    </p>
+                  ) : treeError ? (
+                    <p className="to-tree-note" role="alert">
+                      {treeError}
+                    </p>
+                  ) : !tree.length ? (
+                    <p className="to-tree-note">
+                      <span>
+                        No <b>drawing → pdfs</b> path for this project.
+                      </span>
+                    </p>
+                  ) : (
                     <>
-                      <button
-                        className="to-add"
-                        onClick={() => input.current?.click()}
-                      >
-                        <Upload size={14} />
-                        Add drawing
-                      </button>
-                      <input
-                        ref={input}
-                        hidden
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.webp"
-                        onChange={async (e) => {
-                          const f = e.currentTarget.files?.[0];
-                          e.currentTarget.value = "";
-                          if (!f) return;
-                          if (!supported(f)) {
-                            tell("Choose a PDF, PNG, JPEG or WebP drawing.");
-                            return;
-                          }
-                          try {
-                            const list = await addDrawingSource(id, f);
-                            setFiles(list.filter(supported));
-                            choose(keyOf(f));
-                            setPage(1);
-                            search("");
-                            tell("");
-                          } catch {
-                            tell("Could not save the drawing on this device.");
-                          }
-                        }}
+                      <DrawingTree
+                        nodes={visible}
+                        selected={selected}
+                        choose={selectFile}
                       />
+                      {query && !visible.length && (
+                        <small>No matching drawings</small>
+                      )}
                     </>
                   )}
                 </div>
-                <div className="to-files">
-                  {id === "sample-0" && !query && (
-                    <button
-                      className="to-file"
-                      aria-current={sample}
-                      onClick={() => selectFile(sampleKey)}
-                    >
-                      <i>PLAN</i>
-                      <span>Sample ground floor</span>
-                    </button>
-                  )}
-                  <DrawingTree
-                    node={folders}
-                    selected={selected}
-                    choose={selectFile}
-                    expand={!!query}
-                  />
-                  {query && !visible.length && (
-                    <small>No matching drawings</small>
-                  )}
-                </div>
-                {hasDrawings && (
-                  <button className="to-filter" onClick={() => showAll(!all)}>
-                    {all ? "Show drawing files" : "Show all PDFs and images"}
-                  </button>
-                )}
               </aside>
             )}
           </div>
@@ -519,7 +517,7 @@ export function QuantityTakeoffWorkspace({
               {...{
                 id,
                 file,
-                sample,
+                sample: false,
                 page,
                 sheet,
                 title,
@@ -531,18 +529,35 @@ export function QuantityTakeoffWorkspace({
             />
           ) : (
             <div className="to-empty">
-              <FileText size={30} />
-              <strong>
-                {loading
-                  ? "Loading project drawings…"
-                  : "No drawings available"}
-              </strong>
-              {!loading && (
-                <span>
-                  {editable
-                    ? "Add a PDF or image to begin measuring."
-                    : "No drawing files are available on this device."}
-                </span>
+              {pdfPhase === "loading" ? (
+                <>
+                  <Loader2 size={30} className="to-spin" />
+                  <strong role="status">Loading drawing…</strong>
+                </>
+              ) : (
+                <>
+                  <FileText size={30} />
+                  <strong>
+                    {pdfPhase === "error"
+                      ? "Could not render this PDF"
+                      : loading
+                        ? "Loading project drawings…"
+                        : files.length
+                          ? "No drawing open"
+                          : "No drawings available"}
+                  </strong>
+                  {!loading && (
+                    <span>
+                      {pdfPhase === "error"
+                        ? "Please choose another file."
+                        : files.length
+                          ? "Open Layers and choose a drawing PDF."
+                          : treeError
+                            ? "The drawing list could not be loaded."
+                            : "This project has no drawing PDFs."}
+                    </span>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -557,80 +572,47 @@ export function QuantityTakeoffWorkspace({
   );
 }
 
-type DrawingFolder = {
-  folders: Map<string, DrawingFolder>;
-  files: File[];
-  keys: Set<string>;
-};
-function groupDrawings(files: File[]) {
-  const folder = (): DrawingFolder => ({
-    folders: new Map(),
-    files: [],
-    keys: new Set(),
-  });
-  const root = folder();
-  for (const f of files) {
-    let current = root;
-    for (const name of documentPath(f)
-      .split(/[\\/]/)
-      .filter(Boolean)
-      .slice(0, -1)) {
-      if (!current.folders.has(name)) current.folders.set(name, folder());
-      current = current.folders.get(name)!;
-      current.keys.add(keyOf(f));
-    }
-    current.files.push(f);
-  }
-  return root;
-}
 function DrawingTree({
-  node,
+  nodes,
   selected,
   choose,
-  expand,
-  level = 0,
 }: {
-  node: DrawingFolder;
+  nodes: DrawingNode[];
   selected: string;
-  choose: (key: string) => void;
-  expand: boolean;
-  level?: number;
+  choose: (path: string) => void;
 }) {
   return (
     <>
-      {[...node.folders].map(([name, folder]) => (
-        <details
-          key={name}
-          open={expand || folder.keys.has(selected) || level === 0}
-        >
-          <summary title={name}>
-            <ChevronDown size={11} />
-            <FolderClosed size={14} />
-            <span>{name}</span>
-          </summary>
-          <div className="to-branch">
-            <DrawingTree
-              node={folder}
-              selected={selected}
-              choose={choose}
-              expand={expand}
-              level={level + 1}
-            />
-          </div>
-        </details>
-      ))}
-      {node.files.map((f) => (
-        <button
-          className="to-file"
-          key={keyOf(f)}
-          title={documentPath(f)}
-          aria-current={selected === keyOf(f)}
-          onClick={() => choose(keyOf(f))}
-        >
-          <i>{/\.pdf$/i.test(f.name) ? "PDF" : "IMG"}</i>
-          <span>{filename(documentPath(f))}</span>
-        </button>
-      ))}
+      {nodes.map((node) =>
+        node.kind === "folder" ? (
+          // Every folder starts open, like the live app's Layers tree.
+          <details key={node.id} open>
+            <summary title={node.label}>
+              <ChevronDown size={11} />
+              <FolderClosed size={14} />
+              <span>{node.label}</span>
+            </summary>
+            <div className="to-branch">
+              <DrawingTree
+                nodes={node.children}
+                selected={selected}
+                choose={choose}
+              />
+            </div>
+          </details>
+        ) : (
+          <button
+            className="to-file"
+            key={node.id}
+            title={node.label}
+            aria-current={selected === node.path}
+            onClick={() => choose(node.path)}
+          >
+            <i>{/\.pdf$/i.test(node.label) ? "PDF" : "FILE"}</i>
+            <span>{node.label}</span>
+          </button>
+        ),
+      )}
     </>
   );
 }

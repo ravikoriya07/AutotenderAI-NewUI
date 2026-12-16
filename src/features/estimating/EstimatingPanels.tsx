@@ -235,7 +235,7 @@ export function EstimatingPanels({
       <QuantityTakeoffWorkspace
         key={id}
         id={id}
-        editable={can("manageDocuments")}
+        projectName={title}
         work={work}
         onExport={exportQuantities}
         onBack={onBack}
