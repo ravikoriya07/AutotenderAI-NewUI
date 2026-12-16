@@ -1,4 +1,5 @@
 import type { AutoCountMatch, AutoCountRoi } from "@/services/autoCountService";
+import type { RoomFinderResponse } from "@/services/roomFinderService";
 import type { WallFinderResponse } from "@/services/wallFinderService";
 import type { AnalyzeKind } from "./useAutoCount";
 
@@ -11,6 +12,9 @@ export type MatchResult = CommittedRoi & { matches: AutoCountMatch[] };
 /** The last Wall Finder result: the run's region and the backend's answer. */
 export type WallResult = CommittedRoi & { response: WallFinderResponse };
 
+/** The last Room Finder result: the run's region and the backend's answer. */
+export type RoomResult = CommittedRoi & { response: RoomFinderResponse };
+
 type StoredMatchResult = MatchResult & { v: 1; source?: "searchText" };
 
 // Same session keys as the live app, one per project and drawing.
@@ -19,6 +23,7 @@ const key = (prefix: string, jobId: string, path: string) =>
 const AUTO_COUNT = "qto-autocount";
 const DOOR_FINDER = "qto-doorfinder";
 const WALL_FINDER = "qto-wallfinder";
+const ROOM_FINDER = "qto-roomfinder";
 
 function save(prefix: string, jobId: string, path: string, data: object) {
   try {
@@ -114,12 +119,14 @@ export function saveQtoWallFinder(
   save(WALL_FINDER, jobId, path, data);
 }
 
-export function loadQtoWallFinder(
+/** A stored { pageNumber, roi, response } result (Walls, Rooms). */
+function loadResponse<T extends object>(
+  prefix: string,
   jobId: string,
   path: string,
-): WallResult | null {
-  const p = load(WALL_FINDER, jobId, path) as
-    (Partial<WallResult> & { v?: number }) | null;
+): (CommittedRoi & { response: T }) | null {
+  const p = load(prefix, jobId, path) as
+    (Partial<CommittedRoi & { response: T }> & { v?: number }) | null;
   if (
     !p ||
     p.v !== 1 ||
@@ -132,18 +139,45 @@ export function loadQtoWallFinder(
   return { pageNumber: p.pageNumber, roi: p.roi, response: p.response };
 }
 
+export function loadQtoWallFinder(
+  jobId: string,
+  path: string,
+): WallResult | null {
+  return loadResponse<WallFinderResponse>(WALL_FINDER, jobId, path);
+}
+
 export function clearQtoWallFinder(jobId: string, path: string): void {
   remove(WALL_FINDER, jobId, path);
 }
 
+export function saveQtoRoomFinder(
+  jobId: string,
+  path: string,
+  data: RoomResult,
+): void {
+  save(ROOM_FINDER, jobId, path, data);
+}
+
+export function loadQtoRoomFinder(
+  jobId: string,
+  path: string,
+): RoomResult | null {
+  return loadResponse<RoomFinderResponse>(ROOM_FINDER, jobId, path);
+}
+
+export function clearQtoRoomFinder(jobId: string, path: string): void {
+  remove(ROOM_FINDER, jobId, path);
+}
+
 /**
  * Which analysis a reopened drawing counts as the last one, in the live app's
- * order: Search Text, Auto Count, Doors, (Facade), Walls. Null when nothing is stored.
+ * order: Search Text, Auto Count, Doors, (Facade), Walls, Rooms. Null when nothing is stored.
  */
 export function restoredKind(jobId: string, path: string): AnalyzeKind | null {
   const ac = loadQtoAutoCount(jobId, path);
   if (ac) return ac.source === "searchText" ? "searchText" : "autoCount";
   if (loadQtoDoorFinder(jobId, path)) return "doorFinder";
   if (loadQtoWallFinder(jobId, path)) return "wallFinder";
+  if (loadQtoRoomFinder(jobId, path)) return "roomFinder";
   return null;
 }
