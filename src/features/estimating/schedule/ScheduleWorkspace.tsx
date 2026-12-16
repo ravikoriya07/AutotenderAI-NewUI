@@ -878,7 +878,8 @@ export default function ScheduleWorkspace({
                 setRunError("");
               }}
             />
-            {source && (
+            {/* As in the old screen, converting is offered for an uploaded PDF only. */}
+            {source && /\.pdf$/i.test(source.name) && (
               <div className="sow-actions">
                 {(["Excel", "CSV"] as const).map((format) => (
                   <button
@@ -989,12 +990,6 @@ export default function ScheduleWorkspace({
                 ))}
               </ul>
             )}
-            <button
-              disabled={busy || !extra.length || (!rows.length && !source)}
-              onClick={() => void checkDocuments(true)}
-            >
-              Check for gaps
-            </button>
           </Step>
           <Step number={3} title="Project Context">
             <label>
