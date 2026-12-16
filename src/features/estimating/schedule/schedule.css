@@ -3447,3 +3447,47 @@
     min-width: 900px;
   }
 }
+
+/* Create Workbook uses the full width: template and options side by side, trades below. */
+.sow-module .sow-workbook-view {
+  max-width: none;
+}
+.sow-wb-head p {
+  max-width: 820px;
+}
+@container sow-results (min-width: 1000px) {
+  .sow-wb-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .sow-wb-body > .sow-wb-section {
+    align-content: start;
+  }
+  .sow-wb-body > section[aria-label="Workbook template"] {
+    grid-template-rows: auto 1fr auto;
+  }
+  .sow-wb-body > section[aria-label="Workbook template"] > .sow-rev-drop {
+    height: 100%;
+    align-content: center;
+  }
+  .sow-wb-body > section[aria-label="Workbook template"] > .sow-rev-pill {
+    align-self: start;
+  }
+  .sow-wb-body > section[aria-label="Trades to include"] {
+    grid-column: 1 / -1;
+  }
+  .sow-workbook-view > .sow-wb-run {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 14px;
+  }
+  .sow-workbook-view > .sow-wb-run .sow-primary {
+    min-width: 320px;
+    padding-inline: 22px;
+  }
+  .sow-workbook-view > .sow-wb-run .sow-wb-status {
+    justify-content: flex-start;
+    margin-right: auto;
+  }
+}
