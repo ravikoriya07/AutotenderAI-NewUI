@@ -437,3 +437,25 @@ export const money = (v: number | null | undefined) =>
 
 export const fmtQ = (q: number, u: string) =>
   u === "nr" || u === "item" ? String(q) : Number(q).toFixed(2);
+
+/* ---------- counts ---------- */
+
+/** Items still in the schedule (not excluded). */
+export const liveItems = (project: BoqProject, state: BoqState) =>
+  project.items.filter((i) => !isEx(state, i));
+
+/** Low-confidence items with no issue of their own, lowest first. */
+export function lowConfidenceItems(project: BoqProject, state: BoqState) {
+  return liveItems(project, state)
+    .filter(
+      (i) =>
+        !(i.iss && project.issues[i.iss]) &&
+        ["provisional", "needs_review"].includes(statusOf(project, state, i)),
+    )
+    .sort((a, b) => a.c - b.c);
+}
+
+/** The Review queue count: open issues plus low-confidence items. */
+export const reviewCount = (project: BoqProject, state: BoqState) =>
+  Object.keys(project.issues).filter((k) => issueOpen(project, state, k))
+    .length + lowConfidenceItems(project, state).length;

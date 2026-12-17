@@ -1,0 +1,394 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { initialState, issueOpen, liveItems, statusOf } from "./engine";
+import { EXAMPLE_PROJECT } from "./example";
+import { runSelfTests, type TestRow } from "./selfTests";
+import type { BoqProject, BoqState, Status, View } from "./types";
+
+/**
+ * The Bill of Quantities session: uploaded documents, processing, the loaded
+ * project and the estimator's changes. Held in memory like the prototype, so a
+ * refresh starts again.
+ */
+
+export type DocRole = "drawing" | "spec" | "ignore";
+export type Tone = "" | "muted" | "ok" | "warn" | "bad";
+
+export type BoqDoc = {
+  file?: File;
+  name: string;
+  size: number;
+  ext: string;
+  role: DocRole;
+  readable: boolean;
+  /** One of the 9 Tynan Close example files (processed from saved results). */
+  known: boolean;
+  status: { text: string; tone: Tone };
+};
+
+/** w = warning, e = error, g = done. */
+export type LogLine = { time: string; text: string; tone?: "w" | "e" | "g" };
+
+export type BgStatus = { text: string; pct: number; done: boolean };
+
+export type Toast = { content: ReactNode; id: number };
+
+export const noProjectText =
+  "No project loaded – upload a drawing and a specification to start";
+
+const EXAMPLE_DOCS: Omit<BoqDoc, "status">[] = [
+  {
+    name: "LAS_Dwg_-_9_Tynan_Close.pdf",
+    size: 433396,
+    ext: "pdf",
+    role: "drawing",
+    readable: true,
+    known: true,
+  },
+  {
+    name: "03._Lot_2_-_LAS_Works_Specification_final.docx",
+    size: 119278,
+    ext: "docx",
+    role: "spec",
+    readable: true,
+    known: true,
+  },
+];
+
+export const fmtSize = (b: number) =>
+  b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024) + " KB";
+
+/** Role and readability from the file name, as in the prototype. */
+export function classify(f: File): Omit<BoqDoc, "status"> {
+  const n = f.name.toLowerCase(),
+    ext = n.split(".").pop() || "";
+  const readable = ["pdf", "docx", "png", "jpg", "jpeg", "webp"].includes(ext);
+  let role: DocRole = "drawing";
+  if (ext === "docx" || ext === "doc") role = "spec";
+  else if (
+    ext === "pdf" &&
+    /spec|requirement|employer|prelim|\bers?\b|schedule of works|scope/.test(n)
+  )
+    role = "spec";
+  if (!readable) role = "ignore";
+  const known =
+    (role === "drawing" && (/tynan/.test(n) || f.size === 433396)) ||
+    (role === "spec" &&
+      (/las_works_specification|lot_2/.test(n) || f.size === 119278));
+  return { file: f, name: f.name, size: f.size, ext, role, readable, known };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const now = () => new Date().toLocaleTimeString();
+
+export function useBoqSession(openSchedule: () => void) {
+  const onOpenSchedule = useRef(openSchedule);
+  useEffect(() => {
+    onOpenSchedule.current = openSchedule;
+  });
+  const [project, setProject] = useState<BoqProject>(EXAMPLE_PROJECT);
+  const [state, setState] = useState<BoqState>(() =>
+    initialState(EXAMPLE_PROJECT),
+  );
+  const [view, setView] = useState<View>("nrm2");
+  const [tests, setTests] = useState<TestRow[]>(() =>
+    runSelfTests(EXAMPLE_PROJECT, initialState(EXAMPLE_PROJECT), "nrm2"),
+  );
+  const [docs, setDocs] = useState<BoqDoc[]>([]);
+  const [log, setLog] = useState<LogLine[]>([]);
+  const [bg, setBg] = useState<BgStatus | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [processing, setProcessing] = useState(false);
+  const [ran, setRan] = useState(false);
+  const [projSub, setProjSub] = useState(noProjectText);
+  const [ready, setReady] = useState<ReactNode>(null);
+
+  // Live values for the async processing steps and event handlers.
+  const busy = useRef({ processing: false, ran: false });
+  const alive = useRef(true);
+  const timers = useRef<{ toast?: number; bg?: number }>({});
+  useEffect(() => {
+    alive.current = true;
+    const t = timers.current;
+    return () => {
+      alive.current = false;
+      clearTimeout(t.toast);
+      clearTimeout(t.bg);
+    };
+  }, []);
+
+  const logLine = useCallback(
+    (text: string, tone?: LogLine["tone"]) =>
+      setLog((l) => [...l, { time: now(), text, tone }]),
+    [],
+  );
+  const showToast = useCallback((content: ReactNode, ms = 6000) => {
+    clearTimeout(timers.current.toast);
+    setToast({ content, id: Date.now() });
+    timers.current.toast = window.setTimeout(() => setToast(null), ms);
+  }, []);
+  const hideToast = useCallback(() => {
+    clearTimeout(timers.current.toast);
+    setToast(null);
+  }, []);
+  const showBg = (text: string, pct: number, done = false) => {
+    clearTimeout(timers.current.bg);
+    setBg({ text, pct, done });
+  };
+
+  const loadProject = (P: BoqProject) => {
+    const S = initialState(P);
+    setProject(P);
+    setState(S);
+    return S;
+  };
+
+  /** Runs the example job from its saved reading results. */
+  async function processExample() {
+    busy.current.processing = true;
+    setProcessing(true);
+    const P = EXAMPLE_PROJECT;
+    const S = loadProject(P);
+    const setKnown = (text: string, tone: Tone) =>
+      setDocs((list) =>
+        list.map((d) => (d.known ? { ...d, status: { text, tone } } : d)),
+      );
+    const steps: [string, [string, LogLine["tone"]?][]][] = [
+      [
+        "Reading documents",
+        [
+          [
+            "Built-in example: extraction results were prepared in advance for this job",
+          ],
+          [
+            "Sheet register: 1077811 · Sheet 1 · EXISTING & PROPOSED LAYOUT · 1:30 · 08/06/26 · rev –",
+          ],
+        ],
+      ],
+      [
+        "Reading drawing",
+        [
+          ["Scale 1:30 verified on dim '2040' (295 px @110 dpi)"],
+          [
+            "Notes: 10 project spec items (D-01…D-10); concrete floor; ceiling 2215",
+          ],
+          ["Legend shows boxing hatches but none found on plans", "w"],
+          [`Elements extracted: ${Object.keys(P.elements).length}`],
+        ],
+      ],
+      ["Reading specification", [[`Clauses: ${P.spec.length}`]]],
+      [
+        "Matching spec to drawing",
+        [
+          ["Conflict: shower model (drawing vs spec)", "e"],
+          ["Conflict: extractor model (drawing vs spec)", "e"],
+        ],
+      ],
+      [
+        "Measuring quantities",
+        [
+          [`Items generated: ${P.items.length}`],
+          ...P.checks(S.inputs)
+            .filter((c) => c.sev !== "ok")
+            .map((c): [string, LogLine["tone"]] => [`Check: ${c.msg}`, "e"]),
+        ],
+      ],
+      [
+        "Scoring and review queue",
+        [[`Queries drafted: ${Object.keys(P.issues).length}`]],
+      ],
+    ];
+    for (let i = 0; i < steps.length; i++) {
+      const [name, lines] = steps[i];
+      showBg(
+        `${name}… (${i + 1}/${steps.length})`,
+        Math.round((i / steps.length) * 100),
+      );
+      setKnown(`${name}…`, "muted");
+      for (const [text, tone] of lines) {
+        logLine(text, tone);
+        await sleep(200);
+        if (!alive.current) return;
+      }
+      await sleep(250);
+      if (!alive.current) return;
+    }
+    finishProcessing(P, S);
+  }
+
+  function finishProcessing(P: BoqProject, S: BoqState) {
+    busy.current = { processing: false, ran: true };
+    setRan(true);
+    setProcessing(false);
+    const m = P.meta;
+    setProjSub(
+      [m.address, m.project, m.drawing, m.specification]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    setDocs((list) =>
+      list.map((d) =>
+        d.role !== "ignore" && d.readable
+          ? { ...d, status: { text: "✓ Processed", tone: "ok" } }
+          : d,
+      ),
+    );
+    setTests(runSelfTests(P, S, view));
+    const c = (s: Status) =>
+      P.items.filter((i) => statusOf(P, S, i) === s).length;
+    const live = liveItems(P, S).length;
+    const nConf = Object.keys(P.issues).filter(
+      (k) => P.issues[k].sev === "conflict" && issueOpen(P, S, k),
+    ).length;
+    const confTxt = `${nConf} conflict${nConf === 1 ? "" : "s"} (${c("conflict")} items)`;
+    const nSec = new Set(P.items.map((i) => i.s)).size;
+    showBg(`Schedule ready · ${live} items · ${nConf} conflicts`, 100, true);
+    logLine(
+      `Done. ${live} items: auto ${c("auto")}, review ${c("needs_review")}, provisional ${c("provisional")}, conflict ${c("conflict")}`,
+      "g",
+    );
+    setReady(
+      <>
+        {live} items measured across {nSec} NRM2 work sections and{" "}
+        {P.trades.length} trades. <b>{confTxt}</b> to resolve and{" "}
+        {c("needs_review") + c("provisional")} items need review before pricing.
+        {P.example
+          ? ""
+          : " Quantities come from the inputs on the Inputs tab – check any marked “assumed”."}
+      </>,
+    );
+    showToast(
+      <>
+        <b>Schedule of works ready</b>
+        <br />
+        {live} items · {confTxt} to resolve
+        <br />
+        <button
+          type="button"
+          className="boq-btn small"
+          onClick={() => {
+            onOpenSchedule.current();
+            hideToast();
+          }}
+        >
+          Open schedule
+        </button>
+      </>,
+      9000,
+    );
+    timers.current.bg = window.setTimeout(() => {
+      if (!busy.current.processing) setBg(null);
+    }, 8000);
+  }
+
+  /**
+   * Starts processing when it can. Without a reading engine only the example
+   * files can be processed, as in the prototype outside Claude.
+   */
+  function schedule(list: BoqDoc[]) {
+    if (busy.current.processing || busy.current.ran) return;
+    const kD = list.some((d) => d.role === "drawing" && d.known),
+      kS = list.some((d) => d.role === "spec" && d.known);
+    if (kD && kS) {
+      void processExample();
+      return;
+    }
+    if (list.some((d) => d.readable && !d.known))
+      showToast(
+        "Processing your own jobs needs the reading engine, which is not available yet. The 9 Tynan Close example works.",
+        9000,
+      );
+  }
+
+  function addFiles(files: File[]) {
+    if (busy.current.ran) {
+      showToast(
+        "A project is already loaded – press Clear project to start a new one.",
+      );
+      return;
+    }
+    const next = [...docs];
+    for (const f of files) {
+      const d = classify(f);
+      if (next.some((x) => x.name === d.name && x.size === d.size)) continue;
+      next.push({
+        ...d,
+        status: d.readable
+          ? { text: "Ready", tone: "" }
+          : {
+              text: "Not readable here – export DWG/DXF/IFC to PDF",
+              tone: "warn",
+            },
+      });
+      logLine(`Received ${d.name} (${fmtSize(d.size)})`);
+    }
+    setDocs(next);
+    schedule(next);
+  }
+
+  function setRole(index: number, role: DocRole) {
+    const next = docs.map((d, i) => (i === index ? { ...d, role } : d));
+    setDocs(next);
+    schedule(next);
+  }
+
+  function loadExample() {
+    if (busy.current.processing || busy.current.ran) return;
+    setDocs(
+      EXAMPLE_DOCS.map((d) => ({ ...d, status: { text: "Queued", tone: "" } })),
+    );
+    void processExample();
+  }
+
+  function processDocs() {
+    if (busy.current.processing || busy.current.ran) return;
+    schedule(docs);
+  }
+
+  function clear() {
+    if (busy.current.processing) return;
+    busy.current = { processing: false, ran: false };
+    clearTimeout(timers.current.bg);
+    setDocs([]);
+    setRan(false);
+    loadProject(EXAMPLE_PROJECT);
+    setProjSub(noProjectText);
+    setReady(null);
+    setBg(null);
+    setLog([]);
+  }
+
+  const hasDrawing = docs.some((d) => d.role === "drawing" && d.readable);
+
+  return {
+    project,
+    state,
+    setState,
+    view,
+    setView,
+    tests,
+    rerunTests: () => setTests(runSelfTests(project, state, view)),
+    docs,
+    log,
+    bg,
+    toast,
+    hideToast,
+    processing,
+    ran,
+    projSub,
+    ready,
+    canProcess: !processing && !ran && hasDrawing,
+    addFiles,
+    setRole,
+    loadExample,
+    processDocs,
+    clear,
+  };
+}
+
+export type BoqSession = ReturnType<typeof useBoqSession>;

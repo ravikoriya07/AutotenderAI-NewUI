@@ -1,12 +1,10 @@
 import "./boq.css";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { initialState } from "./engine";
-import { EXAMPLE_PROJECT } from "./example";
-import { runSelfTests } from "./selfTests";
+import { liveItems, reviewCount } from "./engine";
 import { SelfTestsTab } from "./SelfTestsTab";
-import { BoqCard } from "./BoqCard";
-import type { View } from "./types";
+import { UploadTab } from "./UploadTab";
+import { useBoqSession } from "./useBoqSession";
 
 /**
  * Bill of Quantities: drawings and a specification in, an NRM2 schedule of
@@ -34,9 +32,6 @@ const emptyStates: Partial<Record<BoqTab, string>> = {
   spec: "Parsed specification clauses",
 };
 
-const noProject =
-  "No project loaded – upload a drawing and a specification to start";
-
 export default function BoqWorkspace({
   title,
   back,
@@ -47,15 +42,11 @@ export default function BoqWorkspace({
   const [tab, setTab] = useState<BoqTab>("upload");
   // Until documents are processed the engine holds the built-in example,
   // as in the prototype, so the self-tests run from the start.
-  const [project] = useState(EXAMPLE_PROJECT);
-  const [state] = useState(() => initialState(EXAMPLE_PROJECT));
-  const view: View = "nrm2";
-  const [tests, setTests] = useState(() => runSelfTests(project, state, view));
-  // True once documents have been processed into a schedule.
-  const ran = false;
+  const session = useBoqSession(() => setTab("schedule"));
+  const { project, state, tests, ran, bg, toast } = session;
   const counts: Partial<Record<BoqTab, string>> = {
-    schedule: "0",
-    review: "0",
+    schedule: ran ? String(liveItems(project, state).length) : "0",
+    review: ran ? String(reviewCount(project, state)) : "0",
     tests: `${tests.filter((t) => t[3]).length}/${tests.length}`,
   };
 
@@ -74,8 +65,21 @@ export default function BoqWorkspace({
         <div className="boq-app-title">
           <h2>Bill of Quantities</h2>
           <span title={title}>{title}</span>
-          <small>{noProject}</small>
+          <small title={session.projSub}>{session.projSub}</small>
         </div>
+        {bg && (
+          <div
+            className={"boq-bg" + (bg.done ? " is-done" : "")}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="boq-spin" aria-hidden="true" />
+            <span className="boq-bg-text">{bg.text}</span>
+            <span className="boq-bar" aria-hidden="true">
+              <i style={{ width: bg.pct + "%" }} />
+            </span>
+          </div>
+        )}
       </header>
       <nav className="boq-tabs" aria-label="Bill of quantities steps">
         {tabs.map(({ id, label }) => (
@@ -97,12 +101,9 @@ export default function BoqWorkspace({
         {!ran && emptyStates[tab] ? (
           <EmptyState what={emptyStates[tab]} go={() => setTab("upload")} />
         ) : tab === "upload" ? (
-          <UploadTab />
+          <UploadTab session={session} goTab={setTab} />
         ) : tab === "tests" ? (
-          <SelfTestsTab
-            rows={tests}
-            onRun={() => setTests(runSelfTests(project, state, view))}
-          />
+          <SelfTestsTab rows={tests} onRun={session.rerunTests} />
         ) : null}
       </div>
       <footer className="boq-footer">
@@ -111,6 +112,11 @@ export default function BoqWorkspace({
         dimensions read from drawings must be verified on site. NRM2 work
         section allocation should be confirmed by a QS.
       </footer>
+      {toast && (
+        <div className="boq-toast" role="status" key={toast.id}>
+          {toast.content}
+        </div>
+      )}
     </section>
   );
 }
@@ -125,56 +131,6 @@ function EmptyState({ what, go }: { what: string; go: () => void }) {
       <button type="button" className="boq-btn small" onClick={go}>
         Go to Upload documents
       </button>
-    </div>
-  );
-}
-
-function UploadTab() {
-  return (
-    <div className="boq-grid2">
-      <div>
-        <BoqCard title="Upload documents">
-          <div className="boq-drop">
-            <div className="boq-drop-big">
-              Drag drawings and specifications here
-            </div>
-            <div className="boq-muted boq-small">
-              Drawings: PDF (vector or scanned) or images · Specifications: DOCX
-              or PDF
-              <br />
-              DWG / DXF / IFC: export to PDF first
-            </div>
-          </div>
-          <p className="boq-small boq-muted boq-note">
-            Processing starts automatically a few seconds after a drawing and a
-            specification are both present, and runs in the background. Check
-            each file&apos;s role in the list first.
-          </p>
-        </BoqCard>
-      </div>
-      <div>
-        <BoqCard title="Project documents">
-          <div className="boq-table-wrap">
-            <table className="boq-table">
-              <thead>
-                <tr>
-                  <th>File</th>
-                  <th>Role</th>
-                  <th className="num">Size</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td colSpan={4} className="boq-muted">
-                    No documents yet.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </BoqCard>
-      </div>
     </div>
   );
 }
