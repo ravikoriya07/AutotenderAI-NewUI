@@ -159,6 +159,8 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
   const [specFocus, setSpecFocus] = useState<{ id: string; n: number } | null>(
     null,
   );
+  /** Category shown on the Spec clauses tab. */
+  const [specCat, setSpecCat] = useState("all");
   /** Bumped when inputs change from outside the Inputs table. */
   const [inputsRev, setInputsRev] = useState(0);
   /** Result of Push approved items to pricing. */
@@ -208,6 +210,8 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     setInputsSheet(P.sheets[0]?.id ?? null);
     setLocSheet(P.sheets[0]?.id ?? null);
     setInputsRev((n) => n + 1);
+    setSpecCat("all");
+    setSpecFocus(null);
     return S;
   };
   const addAudit = (text: string) =>
@@ -315,6 +319,7 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
 
   /** A spec clause link: open it on the Spec clauses tab. */
   function showSpec(id: string) {
+    setSpecCat("all");
     setSpecFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
     toTab.current("spec");
   }
@@ -698,6 +703,9 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     flash,
     setFlash,
     specFocus,
+    clearSpecFocus: useCallback(() => setSpecFocus(null), []),
+    specCat,
+    setSpecCat,
     selectItem,
     approve,
     overrideQty,

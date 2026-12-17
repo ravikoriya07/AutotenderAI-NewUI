@@ -1389,3 +1389,22 @@
     min-width: 0;
   }
 }
+
+/* Spec clauses */
+.boq-spec-table td {
+  transition: background 0.3s;
+}
+.boq-spec-table tr.is-sel td {
+  background: var(--tint);
+}
+.boq-spec-table td:first-child {
+  white-space: nowrap;
+}
+.boq-spec-table .boq-refs {
+  min-width: 90px;
+}
+@media (max-width: 600px) {
+  .boq-spec-table {
+    min-width: 640px;
+  }
+}
