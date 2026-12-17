@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { liveItems, reviewCount } from "./engine";
 import { SelfTestsTab } from "./SelfTestsTab";
 import { UploadTab } from "./UploadTab";
+import { InputsTab } from "./InputsTab";
 import { useBoqSession } from "./useBoqSession";
 
 /**
@@ -102,6 +103,8 @@ export default function BoqWorkspace({
           <EmptyState what={emptyStates[tab]} go={() => setTab("upload")} />
         ) : tab === "upload" ? (
           <UploadTab session={session} goTab={setTab} />
+        ) : tab === "inputs" ? (
+          <InputsTab session={session} />
         ) : tab === "tests" ? (
           <SelfTestsTab rows={tests} onRun={session.rerunTests} />
         ) : null}

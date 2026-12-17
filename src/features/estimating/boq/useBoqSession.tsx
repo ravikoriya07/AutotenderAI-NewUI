@@ -5,7 +5,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { initialState, issueOpen, liveItems, statusOf } from "./engine";
+import {
+  defaultInputs,
+  initialState,
+  issueOpen,
+  liveItems,
+  statusOf,
+} from "./engine";
 import { EXAMPLE_PROJECT } from "./example";
 import { runSelfTests, type TestRow } from "./selfTests";
 import type { BoqProject, BoqState, Status, View } from "./types";
@@ -37,6 +43,9 @@ export type LogLine = { time: string; text: string; tone?: "w" | "e" | "g" };
 export type BgStatus = { text: string; pct: number; done: boolean };
 
 export type Toast = { content: ReactNode; id: number };
+
+export type Highlight = { els: string[]; conflict: boolean };
+const noHighlight: Highlight = { els: [], conflict: false };
 
 export const noProjectText =
   "No project loaded – upload a drawing and a specification to start";
@@ -107,6 +116,18 @@ export function useBoqSession(openSchedule: () => void) {
   const [ran, setRan] = useState(false);
   const [projSub, setProjSub] = useState(noProjectText);
   const [ready, setReady] = useState<ReactNode>(null);
+  /** Newest first: "time · what changed". */
+  const [audit, setAudit] = useState<string[]>([]);
+  /** Drawing regions lit on both drawings; conflict lights them red. */
+  const [highlight, setHighlight] = useState<Highlight>(noHighlight);
+  const [showAll, setShowAll] = useState(false);
+  /** The schedule line open in Item detail. */
+  const [sel, setSel] = useState<string | null>(null);
+  /** Sheet and zoom of the drawing on the Inputs tab. */
+  const [inputsSheet, setInputsSheet] = useState<string | null>(null);
+  const [inputsZoom, setInputsZoom] = useState(1);
+  /** Bumped when inputs change from outside the Inputs table. */
+  const [inputsRev, setInputsRev] = useState(0);
 
   // Live values for the async processing steps and event handlers.
   const busy = useRef({ processing: false, ran: false });
@@ -145,8 +166,45 @@ export function useBoqSession(openSchedule: () => void) {
     const S = initialState(P);
     setProject(P);
     setState(S);
+    setSel(null);
+    setHighlight(noHighlight);
+    setShowAll(false);
+    setInputsSheet(P.sheets[0]?.id ?? null);
+    setInputsRev((n) => n + 1);
     return S;
   };
+  const addAudit = (text: string) =>
+    setAudit((a) => [`${now()} · ${text}`, ...a]);
+
+  /** Lights drawing regions; the first one's sheet opens on Drawing location. */
+  function highlightEls(els: string[], conflict = false) {
+    setHighlight({
+      els: els.filter((k) => project.elements[k]),
+      conflict,
+    });
+    setShowAll(false);
+  }
+
+  /** A drawing region was clicked: open its first schedule line. */
+  function elementClick(k: string) {
+    const its = project.items.filter((i) => i.els.includes(k));
+    highlightEls([k]);
+    if (its.length) {
+      setSel(its[0].id);
+      onOpenSchedule.current();
+    }
+  }
+
+  function setInput(k: string, v: number) {
+    addAudit(`input ${k}: ${state.inputs[k]} → ${v}`);
+    setState((s) => ({ ...s, inputs: { ...s.inputs, [k]: v } }));
+  }
+
+  function restoreInputs() {
+    setState((s) => ({ ...s, inputs: defaultInputs(project) }));
+    addAudit("inputs restored to drawing values");
+    setInputsRev((n) => n + 1);
+  }
 
   /** Runs the example job from its saved reading results. */
   async function processExample() {
@@ -361,6 +419,7 @@ export function useBoqSession(openSchedule: () => void) {
     setReady(null);
     setBg(null);
     setLog([]);
+    setAudit([]);
   }
 
   const hasDrawing = docs.some((d) => d.role === "drawing" && d.readable);
@@ -388,6 +447,21 @@ export function useBoqSession(openSchedule: () => void) {
     loadExample,
     processDocs,
     clear,
+    audit,
+    highlight,
+    highlightEls,
+    showAll,
+    setShowAll,
+    elementClick,
+    sel,
+    setSel,
+    inputsRev,
+    inputsSheet,
+    setInputsSheet,
+    inputsZoom,
+    setInputsZoom,
+    setInput,
+    restoreInputs,
   };
 }
 
