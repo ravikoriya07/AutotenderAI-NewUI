@@ -2,13 +2,20 @@ import { Assistant } from "../../shared/Assistant";
 import { ModuleChat } from "../../shared/ModuleChat";
 import { useRoleAccess } from "../settings/roleAccess";
 import { readWork } from "./work";
-import { ClipboardList, Ruler, Mail, ArrowUpRight } from "lucide-react";
+import {
+  ClipboardList,
+  Ruler,
+  Mail,
+  Calculator,
+  ArrowUpRight,
+} from "lucide-react";
 import { TenderLessons, type LessonContext } from "../projects/TenderLessons";
 import { EstimatingPanels, type Section } from "./EstimatingPanels";
 const menuCards = [
   { name: "Schedule of Works", icon: ClipboardList },
   { name: "Quantity Takeoff", icon: Ruler },
   { name: "Enquiry Management", icon: Mail },
+  { name: "Bill of Quantities", icon: Calculator },
 ] as const;
 export function EstimatingStudio({
   onBack,

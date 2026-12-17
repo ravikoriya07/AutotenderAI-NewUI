@@ -89,6 +89,7 @@ export const projectSectionTitles = {
   "estimating/schedule-of-works": "Schedule of Works",
   "estimating/quantity-takeoff": "Quantity Takeoff",
   "estimating/enquiry-management": "Enquiry Management",
+  "estimating/bill-of-quantities": "Bill of Quantities",
   "bid-writing": "Bid Writing",
 } as const;
 

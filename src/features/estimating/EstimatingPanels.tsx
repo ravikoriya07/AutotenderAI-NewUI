@@ -24,6 +24,7 @@ export const sections = [
   "Schedule of Works",
   "Quantity Takeoff",
   "Enquiry Management",
+  "Bill of Quantities",
   "Project Pricing",
   "Submission",
   "Additional Functions",
@@ -31,6 +32,7 @@ export const sections = [
 export type Section = (typeof sections)[number];
 const ScheduleWorkspace = lazy(() => import("./schedule/ScheduleWorkspace"));
 const EnquiryWorkspace = lazy(() => import("./enquiry/EnquiryWorkspace"));
+const BoqWorkspace = lazy(() => import("./boq/BoqWorkspace"));
 const sowTabs = [
   "Full Schedule",
   "Trade Documents",
@@ -228,6 +230,14 @@ export function EstimatingPanels({
     return (
       <Suspense fallback={<PageLoading label="Loading schedule…" />}>
         <ScheduleWorkspace key={id} id={id} title={title} back={onBack} />
+      </Suspense>
+    );
+  if (section === "Bill of Quantities")
+    return (
+      <Suspense
+        fallback={<PageLoading label="Loading bill of quantities…" />}
+      >
+        <BoqWorkspace key={id} title={title} back={onBack} />
       </Suspense>
     );
   if (section === "Quantity Takeoff" && can("viewDocuments"))

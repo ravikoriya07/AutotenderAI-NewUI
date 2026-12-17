@@ -91,6 +91,7 @@ const estimatingPagePaths = {
   "Schedule of Works": "estimating/schedule-of-works",
   "Quantity Takeoff": "estimating/quantity-takeoff",
   "Enquiry Management": "estimating/enquiry-management",
+  "Bill of Quantities": "estimating/bill-of-quantities",
 } as const satisfies Record<string, ProjectSectionPath>;
 type EstimatingPage = keyof typeof estimatingPagePaths;
 const estimatingPageFor = (section?: ProjectSectionPath) =>
