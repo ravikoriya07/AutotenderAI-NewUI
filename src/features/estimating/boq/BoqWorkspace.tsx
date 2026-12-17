@@ -5,6 +5,7 @@ import { liveItems, reviewCount } from "./engine";
 import { SelfTestsTab } from "./SelfTestsTab";
 import { UploadTab } from "./UploadTab";
 import { InputsTab } from "./InputsTab";
+import { ScheduleTab } from "./ScheduleTab";
 import { useBoqSession } from "./useBoqSession";
 
 /**
@@ -43,7 +44,7 @@ export default function BoqWorkspace({
   const [tab, setTab] = useState<BoqTab>("upload");
   // Until documents are processed the engine holds the built-in example,
   // as in the prototype, so the self-tests run from the start.
-  const session = useBoqSession(() => setTab("schedule"));
+  const session = useBoqSession(setTab);
   const { project, state, tests, ran, bg, toast } = session;
   const counts: Partial<Record<BoqTab, string>> = {
     schedule: ran ? String(liveItems(project, state).length) : "0",
@@ -103,6 +104,8 @@ export default function BoqWorkspace({
           <EmptyState what={emptyStates[tab]} go={() => setTab("upload")} />
         ) : tab === "upload" ? (
           <UploadTab session={session} goTab={setTab} />
+        ) : tab === "schedule" ? (
+          <ScheduleTab session={session} goReview={() => setTab("review")} />
         ) : tab === "inputs" ? (
           <InputsTab session={session} />
         ) : tab === "tests" ? (

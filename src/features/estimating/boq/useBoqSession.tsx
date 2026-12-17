@@ -10,6 +10,7 @@ import {
   initialState,
   issueOpen,
   liveItems,
+  qtyOf,
   statusOf,
 } from "./engine";
 import { EXAMPLE_PROJECT } from "./example";
@@ -95,10 +96,15 @@ export function classify(f: File): Omit<BoqDoc, "status"> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toLocaleTimeString();
 
-export function useBoqSession(openSchedule: () => void) {
-  const onOpenSchedule = useRef(openSchedule);
+export type BoqTabId =
+  "upload" | "inputs" | "schedule" | "review" | "spec" | "tests";
+
+export type StatusFilter = Status | "all";
+
+export function useBoqSession(goTab: (tab: BoqTabId) => void) {
+  const toTab = useRef(goTab);
   useEffect(() => {
-    onOpenSchedule.current = openSchedule;
+    toTab.current = goTab;
   });
   const [project, setProject] = useState<BoqProject>(EXAMPLE_PROJECT);
   const [state, setState] = useState<BoqState>(() =>
@@ -126,6 +132,16 @@ export function useBoqSession(openSchedule: () => void) {
   /** Sheet and zoom of the drawing on the Inputs tab. */
   const [inputsSheet, setInputsSheet] = useState<string | null>(null);
   const [inputsZoom, setInputsZoom] = useState(1);
+  /** Sheet shown on Drawing location (Schedule tab). */
+  const [locSheet, setLocSheet] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  /** Schedule lines whose quantity just changed, to flash them. */
+  const [flash, setFlash] = useState<string[]>([]);
+  /** A spec clause to show on the Spec clauses tab. */
+  const [specFocus, setSpecFocus] = useState<{ id: string; n: number } | null>(
+    null,
+  );
   /** Bumped when inputs change from outside the Inputs table. */
   const [inputsRev, setInputsRev] = useState(0);
 
@@ -170,6 +186,7 @@ export function useBoqSession(openSchedule: () => void) {
     setHighlight(noHighlight);
     setShowAll(false);
     setInputsSheet(P.sheets[0]?.id ?? null);
+    setLocSheet(P.sheets[0]?.id ?? null);
     setInputsRev((n) => n + 1);
     return S;
   };
@@ -178,11 +195,18 @@ export function useBoqSession(openSchedule: () => void) {
 
   /** Lights drawing regions; the first one's sheet opens on Drawing location. */
   function highlightEls(els: string[], conflict = false) {
-    setHighlight({
-      els: els.filter((k) => project.elements[k]),
-      conflict,
-    });
+    const lit = els.filter((k) => project.elements[k]);
+    setHighlight({ els: lit, conflict });
     setShowAll(false);
+    if (lit.length) setLocSheet(project.elements[lit[0]].sheet || "S1");
+  }
+
+  /** Opens a schedule line in Item detail and lights it on the drawing. */
+  function selectItem(id: string, S: BoqState = state) {
+    const it = project.items.find((i) => i.id === id);
+    if (!it) return;
+    setSel(id);
+    highlightEls(it.els, statusOf(project, S, it) === "conflict");
   }
 
   /** A drawing region was clicked: open its first schedule line. */
@@ -190,18 +214,93 @@ export function useBoqSession(openSchedule: () => void) {
     const its = project.items.filter((i) => i.els.includes(k));
     highlightEls([k]);
     if (its.length) {
-      setSel(its[0].id);
-      onOpenSchedule.current();
+      toTab.current("schedule");
+      selectItem(its[0].id);
+      setSearch("");
     }
+  }
+
+  /** Applies a change; with flash, quantities that moved are flashed. */
+  function update(next: BoqState, withFlash = false) {
+    if (withFlash) {
+      const was = Object.fromEntries(
+        project.items.map((i) => [i.id, qtyOf(state, i).q]),
+      );
+      setFlash(
+        project.items
+          .filter((i) => qtyOf(next, i).q !== was[i.id])
+          .map((i) => i.id),
+      );
+    }
+    setState(next);
+    const it = sel && project.items.find((i) => i.id === sel);
+    if (it) highlightEls(it.els, statusOf(project, next, it) === "conflict");
   }
 
   function setInput(k: string, v: number) {
     addAudit(`input ${k}: ${state.inputs[k]} → ${v}`);
-    setState((s) => ({ ...s, inputs: { ...s.inputs, [k]: v } }));
+    update({ ...state, inputs: { ...state.inputs, [k]: v } }, true);
+  }
+
+  /** Item detail: Approve. */
+  function approve(id: string) {
+    const it = project.items.find((i) => i.id === id)!;
+    const st = statusOf(project, state, it);
+    if (st === "conflict")
+      addAudit(`${id} approved while its conflict was still open`);
+    addAudit(`${id} approved (was ${st})`);
+    update({
+      ...state,
+      review: {
+        ...state.review,
+        [id]: { ...state.review[id], status: "approved" },
+      },
+    });
+  }
+
+  /** Item detail: Override qty → Apply. */
+  function overrideQty(id: string, v: number) {
+    const it = project.items.find((i) => i.id === id)!;
+    addAudit(`${id} qty ${qtyOf(state, it).q} → ${v} (override, approved)`);
+    update({
+      ...state,
+      review: {
+        ...state.review,
+        [id]: { ...state.review[id], override: v, status: "approved" },
+      },
+    });
+  }
+
+  /** Item detail: Clear. */
+  function clearReview(id: string) {
+    const review = { ...state.review };
+    delete review[id];
+    addAudit(`${id} review cleared`);
+    update({ ...state, review });
+  }
+
+  function setRate(id: string, v: number | null) {
+    setState((s) => {
+      const rates = { ...s.rates };
+      if (v == null) delete rates[id];
+      else rates[id] = v;
+      return { ...s, rates };
+    });
+  }
+
+  function setOhp(v: number | null) {
+    addAudit(`OHP ${state.ohp}% → ${v}%`);
+    setState((s) => ({ ...s, ohp: v }));
+  }
+
+  /** A spec clause link: open it on the Spec clauses tab. */
+  function showSpec(id: string) {
+    setSpecFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
+    toTab.current("spec");
   }
 
   function restoreInputs() {
-    setState((s) => ({ ...s, inputs: defaultInputs(project) }));
+    update({ ...state, inputs: defaultInputs(project) });
     addAudit("inputs restored to drawing values");
     setInputsRev((n) => n + 1);
   }
@@ -330,7 +429,7 @@ export function useBoqSession(openSchedule: () => void) {
           type="button"
           className="boq-btn small"
           onClick={() => {
-            onOpenSchedule.current();
+            toTab.current("schedule");
             hideToast();
           }}
         >
@@ -456,6 +555,22 @@ export function useBoqSession(openSchedule: () => void) {
     sel,
     setSel,
     inputsRev,
+    locSheet,
+    setLocSheet,
+    statusFilter,
+    setStatusFilter,
+    search,
+    setSearch,
+    flash,
+    setFlash,
+    specFocus,
+    selectItem,
+    approve,
+    overrideQty,
+    clearReview,
+    setRate,
+    setOhp,
+    showSpec,
     inputsSheet,
     setInputsSheet,
     inputsZoom,
