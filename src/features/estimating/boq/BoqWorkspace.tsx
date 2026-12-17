@@ -1,6 +1,12 @@
 import "./boq.css";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import { initialState } from "./engine";
+import { EXAMPLE_PROJECT } from "./example";
+import { runSelfTests } from "./selfTests";
+import { SelfTestsTab } from "./SelfTestsTab";
+import { BoqCard } from "./BoqCard";
+import type { View } from "./types";
 
 /**
  * Bill of Quantities: drawings and a specification in, an NRM2 schedule of
@@ -9,12 +15,7 @@ import { ArrowLeft } from "lucide-react";
  */
 
 export type BoqTab =
-  | "upload"
-  | "inputs"
-  | "schedule"
-  | "review"
-  | "spec"
-  | "tests";
+  "upload" | "inputs" | "schedule" | "review" | "spec" | "tests";
 
 const tabs: { id: BoqTab; label: string }[] = [
   { id: "upload", label: "1 · Upload documents" },
@@ -44,12 +45,18 @@ export default function BoqWorkspace({
   back: () => void;
 }) {
   const [tab, setTab] = useState<BoqTab>("upload");
+  // Until documents are processed the engine holds the built-in example,
+  // as in the prototype, so the self-tests run from the start.
+  const [project] = useState(EXAMPLE_PROJECT);
+  const [state] = useState(() => initialState(EXAMPLE_PROJECT));
+  const view: View = "nrm2";
+  const [tests, setTests] = useState(() => runSelfTests(project, state, view));
   // True once documents have been processed into a schedule.
   const ran = false;
   const counts: Partial<Record<BoqTab, string>> = {
     schedule: "0",
     review: "0",
-    tests: "–",
+    tests: `${tests.filter((t) => t[3]).length}/${tests.length}`,
   };
 
   return (
@@ -92,7 +99,10 @@ export default function BoqWorkspace({
         ) : tab === "upload" ? (
           <UploadTab />
         ) : tab === "tests" ? (
-          <TestsTab />
+          <SelfTestsTab
+            rows={tests}
+            onRun={() => setTests(runSelfTests(project, state, view))}
+          />
         ) : null}
       </div>
       <footer className="boq-footer">
@@ -119,23 +129,6 @@ function EmptyState({ what, go }: { what: string; go: () => void }) {
   );
 }
 
-export function BoqCard({
-  title,
-  children,
-  className,
-}: {
-  title: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={"boq-card" + (className ? " " + className : "")}>
-      <h3>{title}</h3>
-      {children}
-    </div>
-  );
-}
-
 function UploadTab() {
   return (
     <div className="boq-grid2">
@@ -146,8 +139,8 @@ function UploadTab() {
               Drag drawings and specifications here
             </div>
             <div className="boq-muted boq-small">
-              Drawings: PDF (vector or scanned) or images · Specifications:
-              DOCX or PDF
+              Drawings: PDF (vector or scanned) or images · Specifications: DOCX
+              or PDF
               <br />
               DWG / DXF / IFC: export to PDF first
             </div>
@@ -183,17 +176,5 @@ function UploadTab() {
         </BoqCard>
       </div>
     </div>
-  );
-}
-
-function TestsTab() {
-  return (
-    <BoqCard title="Engine self-tests">
-      <p className="boq-small boq-muted boq-intro">
-        Unit tests for the measurement rules and validators, run in the browser
-        against the same functions that build the schedule. Tests use fixed
-        inputs, so they pass whatever you type on the Inputs tab.
-      </p>
-    </BoqCard>
   );
 }

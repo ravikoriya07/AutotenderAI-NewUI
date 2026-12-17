@@ -271,3 +271,40 @@
     padding: 0 12px 18px;
   }
 }
+
+/* Buttons */
+.boq-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.dark .boq-btn.primary {
+  color: #1d1a24;
+}
+.boq-btn.primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+/* Self-tests */
+.boq-module {
+  --ok: #1e7a46;
+  --bad: #b3261e;
+}
+.dark .boq-module {
+  --ok: #7fd3a1;
+  --bad: #ff9b91;
+}
+.boq-tests {
+  margin-top: 10px;
+}
+.boq-tests .boq-test-result {
+  width: 60px;
+}
+.boq-tests tr.is-pass td:first-child {
+  color: var(--ok);
+  font-weight: 700;
+}
+.boq-tests tr.is-fail td:first-child {
+  color: var(--bad);
+  font-weight: 700;
+}

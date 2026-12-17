@@ -234,9 +234,7 @@ export function EstimatingPanels({
     );
   if (section === "Bill of Quantities")
     return (
-      <Suspense
-        fallback={<PageLoading label="Loading bill of quantities…" />}
-      >
+      <Suspense fallback={<PageLoading label="Loading bill of quantities…" />}>
         <BoqWorkspace key={id} title={title} back={onBack} />
       </Suspense>
     );
