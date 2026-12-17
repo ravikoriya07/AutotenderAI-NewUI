@@ -6,6 +6,7 @@ import { SelfTestsTab } from "./SelfTestsTab";
 import { UploadTab } from "./UploadTab";
 import { InputsTab } from "./InputsTab";
 import { ScheduleTab } from "./ScheduleTab";
+import { ReviewTab } from "./ReviewTab";
 import { useBoqSession } from "./useBoqSession";
 
 /**
@@ -106,6 +107,8 @@ export default function BoqWorkspace({
           <UploadTab session={session} goTab={setTab} />
         ) : tab === "schedule" ? (
           <ScheduleTab session={session} goReview={() => setTab("review")} />
+        ) : tab === "review" ? (
+          <ReviewTab session={session} />
         ) : tab === "inputs" ? (
           <InputsTab session={session} />
         ) : tab === "tests" ? (

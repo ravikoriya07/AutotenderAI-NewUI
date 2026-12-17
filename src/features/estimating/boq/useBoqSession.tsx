@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   defaultInputs,
+  evalExpr,
   initialState,
   issueOpen,
   liveItems,
@@ -15,7 +16,13 @@ import {
 } from "./engine";
 import { EXAMPLE_PROJECT } from "./example";
 import { runSelfTests, type TestRow } from "./selfTests";
-import type { BoqProject, BoqState, Status, View } from "./types";
+import type {
+  BoqProject,
+  BoqState,
+  IssueDecision,
+  Status,
+  View,
+} from "./types";
 
 /**
  * The Bill of Quantities session: uploaded documents, processing, the loaded
@@ -101,6 +108,16 @@ export type BoqTabId =
 
 export type StatusFilter = Status | "all";
 
+/** The query email as the estimator left it; sig is what it was drafted from. */
+export type EmailDraft = {
+  sig: string;
+  subject: string;
+  body: string;
+  edited: boolean;
+};
+
+export type PushMsg = { ok: boolean; text: string };
+
 export function useBoqSession(goTab: (tab: BoqTabId) => void) {
   const toTab = useRef(goTab);
   useEffect(() => {
@@ -144,6 +161,9 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
   );
   /** Bumped when inputs change from outside the Inputs table. */
   const [inputsRev, setInputsRev] = useState(0);
+  /** Result of Push approved items to pricing. */
+  const [pushMsg, setPushMsg] = useState<PushMsg | null>(null);
+  const [email, setEmail] = useState<EmailDraft | null>(null);
 
   // Live values for the async processing steps and event handlers.
   const busy = useRef({ processing: false, ran: false });
@@ -297,6 +317,118 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
   function showSpec(id: string) {
     setSpecFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
     toTab.current("spec");
+  }
+
+  /** Review queue: open a bill item on the Schedule tab. */
+  function openItem(id: string) {
+    toTab.current("schedule");
+    selectItem(id);
+  }
+
+  /** Review queue: Confirm decision on an issue. */
+  function applyDecision(k: string, optKey: string) {
+    setPushMsg(null);
+    const o = project.issueDetail[k]?.opts.find((x) => x.k === optKey);
+    if (!o) return;
+    const at = now(),
+      title = project.issues[k].title;
+    if (o.query) {
+      addAudit(`${k} ${title}: query raised`);
+      update({
+        ...state,
+        issueState: {
+          ...state.issueState,
+          [k]: { query: true, at, label: o.lbl },
+        },
+      });
+      return;
+    }
+    const inputs = { ...state.inputs },
+      descOverrides = { ...state.descOverrides },
+      excl = [...state.excl];
+    const undo: NonNullable<IssueDecision["undo"]> = {
+      inputs: {},
+      desc: {},
+      excl: [],
+    };
+    for (const [ik, v] of Object.entries(o.inputs ?? {})) {
+      undo.inputs[ik] = inputs[ik];
+      inputs[ik] = typeof v === "string" ? evalExpr(v, inputs) : Number(v);
+    }
+    for (const [id, d] of Object.entries(o.desc ?? {})) {
+      undo.desc[id] = descOverrides[id];
+      descOverrides[id] = d;
+    }
+    for (const id of o.excl ?? [])
+      if (!excl.includes(id)) {
+        excl.push(id);
+        undo.excl.push(id);
+      }
+    addAudit(`${k} ${title}: ${o.lbl}`);
+    update(
+      {
+        ...state,
+        inputs,
+        descOverrides,
+        excl,
+        issueState: {
+          ...state.issueState,
+          [k]: { resolved: true, label: "Decision: " + o.lbl, at, undo },
+        },
+      },
+      true,
+    );
+    setInputsRev((n) => n + 1);
+  }
+
+  /** Review queue: Undo a decision, restoring what it changed. */
+  function undoDecision(k: string) {
+    setPushMsg(null);
+    const S = state.issueState[k];
+    const issueState = { ...state.issueState };
+    delete issueState[k];
+    if (!S?.undo) {
+      update({ ...state, issueState });
+      return;
+    }
+    const inputs = { ...state.inputs, ...S.undo.inputs },
+      descOverrides = { ...state.descOverrides };
+    for (const [id, d] of Object.entries(S.undo.desc)) {
+      if (d == null) delete descOverrides[id];
+      else descOverrides[id] = d;
+    }
+    const excl = state.excl.filter((id) => !S.undo!.excl.includes(id));
+    addAudit(`${k} decision undone`);
+    update({ ...state, inputs, descOverrides, excl, issueState }, true);
+    setInputsRev((n) => n + 1);
+  }
+
+  /** Review queue: Push approved items to pricing (simulated). */
+  function pushToPricing() {
+    const confK = Object.keys(project.issues).filter(
+      (k) =>
+        project.issues[k].sev === "conflict" && issueOpen(project, state, k),
+    );
+    if (confK.length) {
+      setPushMsg({
+        ok: false,
+        text: `Blocked by ${confK.length} open conflict(s): ${confK.map((k) => project.issues[k].title).join("; ")}`,
+      });
+      return;
+    }
+    const st = (i: (typeof project.items)[number]) =>
+      statusOf(project, state, i);
+    const ok = project.items.filter((i) =>
+      ["auto", "approved"].includes(st(i)),
+    ).length;
+    const held = project.items.filter((i) =>
+      ["needs_review", "provisional"].includes(st(i)),
+    ).length;
+    setPushMsg({
+      ok: true,
+      text: `✓ ${ok} items sent to pricing engine (simulated). ${held} held for review.`,
+    });
+    addAudit(`pushed ${ok} items to pricing`);
   }
 
   function restoreInputs() {
@@ -519,6 +651,8 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     setBg(null);
     setLog([]);
     setAudit([]);
+    setPushMsg(null);
+    setEmail(null);
   }
 
   const hasDrawing = docs.some((d) => d.role === "drawing" && d.readable);
@@ -571,6 +705,15 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     setRate,
     setOhp,
     showSpec,
+    openItem,
+    applyDecision,
+    undoDecision,
+    pushToPricing,
+    pushMsg,
+    email,
+    setEmail,
+    addAudit,
+    showToast,
     inputsSheet,
     setInputsSheet,
     inputsZoom,

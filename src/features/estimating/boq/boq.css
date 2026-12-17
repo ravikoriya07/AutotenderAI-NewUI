@@ -1052,3 +1052,340 @@
 .boq-qtyedit {
   width: 80px;
 }
+
+/* Review queue */
+.boq-module {
+  --amber: #d29a00;
+  --query: #0b5394;
+}
+.dark .boq-module {
+  --amber: #e0b13c;
+  --query: #8cc4ff;
+}
+.boq-rv-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.boq-rv-banner .pill {
+  min-width: 170px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 13px;
+}
+.boq-rv-banner .pill b {
+  display: block;
+  font-size: 20px;
+  font-weight: 650;
+}
+.boq-rv-banner .bad {
+  border-color: #f1c4bf;
+  background: #fbe9e7;
+  color: #6d1712;
+}
+.boq-rv-banner .warn {
+  border-color: #f0dca6;
+  background: #fdf3dc;
+  color: #5e3d00;
+}
+.boq-rv-banner .okb {
+  border-color: #bfe3cd;
+  background: #e5f4ec;
+  color: #0f4a2a;
+}
+.dark .boq-rv-banner .bad {
+  border-color: #6d2a25;
+  background: #3a2120;
+  color: #ffc9c3;
+}
+.dark .boq-rv-banner .warn {
+  border-color: #6b5320;
+  background: #352c18;
+  color: #f6dc9c;
+}
+.dark .boq-rv-banner .okb {
+  border-color: #2e5c40;
+  background: #1f3328;
+  color: #b9ebcb;
+}
+.boq-rv-grid {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+@media (max-width: 1100px) {
+  .boq-rv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.boq-rv-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 0 8px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.boq-rv-h:first-child {
+  margin-top: 0;
+}
+.boq-rv-h .dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+}
+.dot.bad {
+  background: var(--bad);
+}
+.dot.warn {
+  background: var(--amber);
+}
+.dot.prov {
+  background: var(--prov);
+}
+.boq-rv-intro {
+  margin: -4px 0 10px;
+}
+.boq-icard {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--bad);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.boq-icard.is-rev {
+  border-left-color: var(--amber);
+}
+.boq-icard.is-done {
+  border-left-color: var(--ok);
+}
+.boq-icard.is-queried {
+  border-left-color: var(--query);
+}
+.boq-icard .ih {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.boq-icard .it {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.boq-icard .tag {
+  padding: 2px 8px;
+  border-radius: 10px;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dark .boq-icard .tag {
+  color: #1d1a24;
+}
+.boq-icard .tag.block {
+  background: var(--bad);
+}
+.boq-icard .tag.chk {
+  background: var(--amber);
+}
+.boq-icard .tag.res {
+  background: var(--ok);
+}
+.boq-icard .tag.q {
+  background: var(--query);
+}
+.boq-icard .cmp {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: stretch;
+  gap: 8px;
+  margin: 12px 0;
+}
+.boq-icard .side {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.boq-icard .side .l {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.boq-icard .side .x {
+  margin-top: 3px;
+  font-size: 13.5px;
+}
+.boq-icard .vs {
+  align-self: center;
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 700;
+}
+.boq-icard.is-rev .vs {
+  color: var(--warn);
+}
+.boq-icard .row2 {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 12.8px;
+}
+.boq-icard .row2 b {
+  color: var(--muted);
+  font-weight: 600;
+}
+.boq-chip {
+  display: inline-block;
+  margin: 0 4px 4px 0;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.boq-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.boq-icard .opts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.boq-icard .opts label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.boq-icard .opts input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.boq-icard .act {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.boq-icard .decided {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #e5f4ec;
+  font-size: 13px;
+}
+.boq-icard.is-queried .decided {
+  background: #e6f0fb;
+}
+.dark .boq-icard .decided {
+  background: #1f3328;
+}
+.dark .boq-icard.is-queried .decided {
+  background: #1e2d40;
+}
+.boq-rv-low {
+  padding: 6px 12px;
+}
+.boq-push {
+  margin-top: 8px;
+}
+.boq-audit {
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12.5px;
+}
+.boq-bar2 {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--soft);
+}
+.boq-bar2 i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.boq-em-count {
+  margin-bottom: 6px;
+}
+.boq-em-note {
+  margin: 8px 0 4px;
+}
+.boq-em-list {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.boq-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+}
+.boq-link:hover {
+  text-decoration: underline;
+}
+.boq-email .boq-alert {
+  margin-top: 0;
+}
+.boq-email label {
+  display: block;
+}
+.boq-email .boq-field {
+  display: block;
+  width: 100%;
+  margin: 2px 0 8px;
+}
+.boq-email textarea.boq-field {
+  height: 340px;
+  padding: 8px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.boq-em-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .boq-icard {
+    padding: 12px;
+  }
+  .boq-icard .cmp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .boq-icard .vs {
+    justify-self: center;
+  }
+  .boq-icard .row2 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .boq-rv-banner .pill {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+}
