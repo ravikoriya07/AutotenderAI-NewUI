@@ -1,5 +1,5 @@
 import "./boq.css";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { liveItems, reviewCount } from "./engine";
 import { SelfTestsTab } from "./SelfTestsTab";
@@ -44,6 +44,17 @@ export default function BoqWorkspace({
   back: () => void;
 }) {
   const [tab, setTab] = useState<BoqTab>("upload");
+  const navRef = useRef<HTMLElement>(null);
+  // On a narrow screen keep the open tab in view in the scrolling tab bar.
+  useEffect(() => {
+    const nav = navRef.current,
+      btn = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({
+      left: btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [tab]);
   // Until documents are processed the engine holds the built-in example,
   // as in the prototype, so the self-tests run from the start.
   const session = useBoqSession(setTab);
@@ -85,7 +96,11 @@ export default function BoqWorkspace({
           </div>
         )}
       </header>
-      <nav className="boq-tabs" aria-label="Bill of quantities steps">
+      <nav
+        ref={navRef}
+        className="boq-tabs"
+        aria-label="Bill of quantities steps"
+      >
         {tabs.map(({ id, label }) => (
           <button
             key={id}

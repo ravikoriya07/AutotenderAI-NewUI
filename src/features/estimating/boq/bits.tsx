@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Status } from "./types";
 
 const BADGE: Record<Status, [string, string]> = {
@@ -24,5 +25,33 @@ export function ConfBar({ c }: { c: number }) {
       </span>
       <span className="boq-small">{c.toFixed(2)}</span>
     </>
+  );
+}
+
+/** A text link that acts as a button, by mouse or by Enter / Space. */
+export function LinkBtn({
+  onClick,
+  className,
+  children,
+}: {
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <a
+      role="button"
+      tabIndex={0}
+      className={className}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+    >
+      {children}
+    </a>
   );
 }

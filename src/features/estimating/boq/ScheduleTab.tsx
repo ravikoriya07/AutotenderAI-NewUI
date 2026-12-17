@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { BoqCard } from "./BoqCard";
-import { Badge, ConfBar } from "./bits";
+import { Badge, ConfBar, LinkBtn } from "./bits";
 import { DrawingViewer } from "./DrawingViewer";
 import {
   NRM2_ALL,
@@ -160,27 +160,20 @@ export function ScheduleTab({
                 <span className="boq-small boq-muted">{it.c.toFixed(2)}</span>{" "}
                 <span className="boq-refs">
                   {it.spec.map((s) => (
-                    <a
-                      key={s}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => session.showSpec(s)}
-                    >
+                    <LinkBtn key={s} onClick={() => session.showSpec(s)}>
                       {s}
-                    </a>
+                    </LinkBtn>
                   ))}
                   {it.dwg.map((d) => (
-                    <a
+                    <LinkBtn
                       key={d}
-                      role="button"
-                      tabIndex={0}
                       onClick={() => {
                         const r = project.dwg[d];
                         if (r && r.el) session.highlightEls([r.el]);
                       }}
                     >
                       {d}
-                    </a>
+                    </LinkBtn>
                   ))}
                 </span>{" "}
                 <span className="boq-small boq-muted">{it.id}</span>
@@ -502,13 +495,9 @@ export function ScheduleTab({
                   return (
                     <tr key={id + opt}>
                       <td className="boq-refs">
-                        <a
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => session.showSpec(id)}
-                        >
+                        <LinkBtn onClick={() => session.showSpec(id)}>
                           {id}
-                        </a>
+                        </LinkBtn>
                       </td>
                       <td>
                         {sc ? sc.h + " – " : ""}
@@ -602,14 +591,9 @@ function ItemDetail({
           <br />
           {iss.q}
           <br />
-          <a
-            className="boq-alert-link"
-            role="button"
-            tabIndex={0}
-            onClick={goReview}
-          >
+          <LinkBtn className="boq-alert-link" onClick={goReview}>
             Resolve in Review queue →
-          </a>
+          </LinkBtn>
         </div>
       )}
       {decided && it.iss && (

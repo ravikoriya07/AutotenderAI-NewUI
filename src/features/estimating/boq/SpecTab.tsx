@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BoqCard } from "./BoqCard";
+import { LinkBtn } from "./bits";
 import type { BoqSession } from "./useBoqSession";
 
 /** Spec clauses: every parsed clause and the schedule lines it is linked to. */
@@ -83,17 +84,12 @@ export function SpecTab({ session }: { session: BoqSession }) {
                   <td className="boq-refs">
                     {linked.length ? (
                       linked.map((i) => (
-                        <a
+                        <LinkBtn
                           key={i.id}
-                          role="button"
-                          tabIndex={0}
                           onClick={() => session.openItem(i.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") session.openItem(i.id);
-                          }}
                         >
                           {i.id}
-                        </a>
+                        </LinkBtn>
                       ))
                     ) : (
                       <span className="boq-muted boq-small">
