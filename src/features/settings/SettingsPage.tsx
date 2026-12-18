@@ -20,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { SettingsTab } from "@/lib/appRoutes";
+import { getMe } from "@/services/accountService";
 
 const demoMembers: CompanyMember[] = [
   ["Amelia Foster", "amelia.foster@example.test", "Bid manager", "AF"],
@@ -50,6 +51,17 @@ export function SettingsPage({
       ? "Members & roles"
       : urlTab;
   const [inviteOpen, setInviteOpen] = useState(false);
+  // The workspace name. Every member can read /me; /company needs a permission.
+  const [companyName, setCompanyName] = useState("");
+  useEffect(() => {
+    let live = true;
+    getMe()
+      .then((me) => live && setCompanyName(me.company?.name ?? ""))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const [members, setMembers] = useState(readCompanyMembers);
   useEffect(() => {
     saveCompanyMembers(members);
@@ -75,8 +87,8 @@ export function SettingsPage({
       <aside className="card h-fit p-3">
         <div className="p-3">
           <b className="font-display text-sm">Workspace settings</b>
-          <p className="mb-0 mt-1 text-[10px] text-neutral-400">
-            DCK Construction Ltd
+          <p className="mb-0 mt-1 min-h-[15px] truncate text-[10px] text-neutral-400">
+            {companyName}
           </p>
         </div>
         <nav className="mt-2 space-y-1">
@@ -225,7 +237,7 @@ export function SettingsPage({
             )}
           </>
         ) : tab === "Company" && can("manageMembers") ? (
-          <CompanySettings />
+          <CompanySettings onSaved={setCompanyName} />
         ) : (
           <WorkspacePreferences key={tab} section={tab} />
         )}
