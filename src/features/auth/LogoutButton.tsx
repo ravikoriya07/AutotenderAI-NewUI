@@ -3,10 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { logoutUser } from "@/services/authService";
 import { clearAuthSession } from "@/lib/authStorage";
 
-/** Rail button styled like the client UI's nav items; logout logic as in the live app. */
+/** Rail button styled like the client UI's nav items. v2 has no logout endpoint, so it only deletes the token. */
 export function LogoutButton() {
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -14,14 +13,8 @@ export function LogoutButton() {
   async function handleLogout() {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
-    try {
-      await logoutUser();
-    } catch {
-      // The live app also clears the local session when the request fails.
-    } finally {
-      clearAuthSession();
-      router.replace("/login");
-    }
+    clearAuthSession();
+    router.replace("/login");
   }
 
   return (

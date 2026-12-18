@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -13,7 +12,7 @@ import {
 import { loginUser } from "@/services/authService";
 import { setAuthSession } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
-import { authPath, safeReturnPath } from "@/lib/appRoutes";
+import { safeReturnPath } from "@/lib/appRoutes";
 import { AuthField, AuthNotice } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
 
@@ -29,7 +28,7 @@ function getLoginErrorMessage(err: unknown): string {
   }
   const fallback =
     axios.isAxiosError(err) && err.response?.status === 401
-      ? "Invalid username or password."
+      ? "Incorrect e-mail or password."
       : "Login failed. Please try again.";
   return getApiErrorDetailMessage(err, fallback);
 }
@@ -49,14 +48,14 @@ export function LoginForm({
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: "", password: "" },
+    defaultValues: { email: "", password: "" },
   });
 
   async function onSubmit(values: LoginFormValues) {
     setFormError(null);
     try {
       const { token, name, email } = await loginUser({
-        username: values.username,
+        email: values.email,
         password: values.password,
       });
       setAuthSession(token, name, email);
@@ -78,12 +77,12 @@ export function LoginForm({
         )
       )}
       <AuthField
-        label="Username"
-        type="text"
-        placeholder="johndoe"
-        autoComplete="username"
-        error={errors.username?.message}
-        {...register("username")}
+        label="Email"
+        type="email"
+        placeholder="you@company.com"
+        autoComplete="email"
+        error={errors.email?.message}
+        {...register("email")}
       />
       <AuthField
         label="Password"
@@ -98,15 +97,7 @@ export function LoginForm({
         label="Log in"
         pendingLabel="Signing in…"
       />
-      <p className="mb-0 mt-[18px] text-center text-[11px] text-neutral-500">
-        Don&apos;t have an account?{" "}
-        <Link
-          href={authPath("/register", next)}
-          className="font-semibold text-blue-600"
-        >
-          Register
-        </Link>
-      </p>
+      {/* Register is hidden for now: v2 has no sign-up, an admin adds members. */}
     </form>
   );
 }

@@ -66,7 +66,7 @@ function createApiClient(baseURL: string): AxiosInstance {
 const baseURL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
 if (!baseURL) {
   throw new Error(
-    "NEXT_PUBLIC_API_BASE_URL is required. Set it in .env (e.g. http://91.199.227.82:31570)."
+    "NEXT_PUBLIC_API_BASE_URL is required. Set it in .env (e.g. http://216.243.220.86:12755/v2)."
   );
 }
 

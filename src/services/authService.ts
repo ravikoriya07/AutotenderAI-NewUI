@@ -1,6 +1,5 @@
 import type { AxiosRequestConfig } from "axios";
 import { apiClient } from "@/lib/apiClient";
-import { getAuthToken } from "@/lib/authStorage";
 
 type AuthRequestConfig = AxiosRequestConfig & {
   skipGlobalLoader?: boolean;
@@ -50,7 +49,7 @@ function parseLoginResponse(data: unknown): {
 }
 
 export type LoginPayload = {
-  username: string;
+  email: string;
   password: string;
 };
 
@@ -60,12 +59,13 @@ export type LoginResult = {
   email: string;
 };
 
+/** v2: `POST /auth/login` with the e-mail address. */
 export async function loginUser(payload: LoginPayload): Promise<LoginResult> {
   const config: AuthRequestConfig = { skipGlobalLoader: true };
   const { data } = await apiClient.post<unknown>(
-    "/login",
+    "/auth/login",
     {
-      username: payload.username.trim(),
+      email: payload.email.trim(),
       password: payload.password,
     },
     config
@@ -91,16 +91,10 @@ export async function registerUser(payload: RegisterPayload): Promise<unknown> {
   return data;
 }
 
-export async function logoutUser(): Promise<unknown> {
-  const token = getAuthToken();
-  const config: AuthRequestConfig = {
-    skipGlobalLoader: true,
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  };
-  const { data } = await apiClient.post<unknown>("/logout", {}, config);
-  return data;
-}
-
+/**
+ * v2 has no logout or verify-token endpoint: sign-out only deletes the token,
+ * and `GET /me` checks a stored token (401 when it is bad or expired).
+ */
 export async function verifyToken(token: string): Promise<boolean> {
   const config: AuthRequestConfig = {
     skipGlobalLoader: true,
@@ -108,6 +102,6 @@ export async function verifyToken(token: string): Promise<boolean> {
       Authorization: `Bearer ${token}`,
     },
   };
-  await apiClient.get("/verify-token", config);
+  await apiClient.get("/me", config);
   return true;
 }
