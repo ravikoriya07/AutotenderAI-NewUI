@@ -148,6 +148,13 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
   return appPagePaths[location.page];
 }
 
+/** Pages for people who are not signed in: no session needed, no sign-out on 401. */
+export const PUBLIC_AUTH_PATHS: ReadonlySet<string> = new Set([
+  "/login",
+  "/register",
+  "/forgot-password",
+]);
+
 /** /login, /register or /set-password, carrying the page to return to when it is safe. */
 export function authPath(
   base: "/login" | "/register" | "/set-password",

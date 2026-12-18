@@ -5,7 +5,7 @@ import {
   setMustChangePassword,
 } from "@/lib/authStorage";
 import { globalLoaderStore } from "@/lib/globalLoaderStore";
-import { authPath } from "@/lib/appRoutes";
+import { authPath, PUBLIC_AUTH_PATHS } from "@/lib/appRoutes";
 
 const defaultHeaders = {
   Accept: "application/json",
@@ -48,9 +48,7 @@ function attachApiInterceptors(client: AxiosInstance): void {
       const status = error?.response?.status;
       if (status === 401 && typeof window !== "undefined") {
         const pathname = window.location.pathname;
-        const isPublicAuthPage =
-          pathname === "/login" || pathname === "/register";
-        if (!isPublicAuthPage) {
+        if (!PUBLIC_AUTH_PATHS.has(pathname)) {
           clearAuthSession();
           // Come back to this page after logging in again.
           window.location.replace(authPath("/login", pathname));

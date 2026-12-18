@@ -11,10 +11,9 @@ import {
 } from "@/lib/authStorage";
 import { verifyToken } from "@/services/authService";
 import { isUnauthorizedApiError } from "@/lib/apiErrorMessage";
-import { authPath, safeReturnPath } from "@/lib/appRoutes";
+import { authPath, PUBLIC_AUTH_PATHS, safeReturnPath } from "@/lib/appRoutes";
 import { applySavedTheme } from "@/lib/theme";
 
-const PUBLIC_ROUTES = new Set(["/login", "/register"]);
 /** Signed in with a temporary password: only this page is open (v2). */
 const SET_PASSWORD = "/set-password";
 
@@ -38,7 +37,7 @@ export function AuthGate({ children }: AuthGateProps) {
   const onSetPassword = pathname === SET_PASSWORD;
   const isPublicRoute = useMemo(() => {
     if (!pathname) return false;
-    return PUBLIC_ROUTES.has(pathname);
+    return PUBLIC_AUTH_PATHS.has(pathname);
   }, [pathname]);
 
   useEffect(() => {

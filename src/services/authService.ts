@@ -147,3 +147,30 @@ export async function changePassword(
   }
   return o.accessToken;
 }
+
+export type PasswordResetRequest = {
+  /** Same text for every e-mail, so nobody can tell who has an account. */
+  message: string;
+  /** Only for backend test accounts while e-mail is off; null otherwise. */
+  resetLink: string | null;
+};
+
+/** v2 `POST /auth/forgot-password`: e-mails a one-time link (30 minutes). */
+export async function requestPasswordReset(
+  email: string
+): Promise<PasswordResetRequest> {
+  const config: AuthRequestConfig = { skipGlobalLoader: true };
+  const { data } = await apiClient.post<unknown>(
+    "/auth/forgot-password",
+    { email: email.trim() },
+    config
+  );
+  const o = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  return {
+    message:
+      typeof o.message === "string" && o.message
+        ? o.message
+        : "If that e-mail belongs to an account, a password reset link has been sent to it.",
+    resetLink: typeof o.resetLink === "string" && o.resetLink ? o.resetLink : null,
+  };
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -102,6 +103,11 @@ export function LoginForm({
         error={errors.password?.message}
         {...register("password")}
       />
+      <p className="-mt-1.5 mb-3.5 text-right text-[10px]">
+        <Link href="/forgot-password" className="font-semibold text-blue-600">
+          Forgot password?
+        </Link>
+      </p>
       <AuthSubmit
         pending={isSubmitting}
         label="Log in"
