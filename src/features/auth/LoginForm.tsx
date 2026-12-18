@@ -10,7 +10,7 @@ import {
   type LoginFormValues,
 } from "@/lib/validations/loginSchema";
 import { loginUser } from "@/services/authService";
-import { setAuthSession } from "@/lib/authStorage";
+import { setAuthAccess, setAuthSession } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import { authPath, safeReturnPath } from "@/lib/appRoutes";
 import { AuthField, AuthNotice } from "./AuthField";
@@ -54,11 +54,13 @@ export function LoginForm({
   async function onSubmit(values: LoginFormValues) {
     setFormError(null);
     try {
-      const { token, name, email, mustChangePassword } = await loginUser({
-        email: values.email,
-        password: values.password,
-      });
+      const { token, name, email, mustChangePassword, role, permissions } =
+        await loginUser({
+          email: values.email,
+          password: values.password,
+        });
       setAuthSession(token, name, email, mustChangePassword);
+      setAuthAccess({ role, permissions });
       // A temporary password must be replaced before anything else works.
       router.replace(
         mustChangePassword

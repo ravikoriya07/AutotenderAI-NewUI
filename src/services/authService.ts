@@ -1,5 +1,6 @@
 import type { AxiosRequestConfig } from "axios";
 import { apiClient } from "@/lib/apiClient";
+import type { AuthAccess } from "@/lib/authStorage";
 
 type AuthRequestConfig = AxiosRequestConfig & {
   skipGlobalLoader?: boolean;
@@ -42,7 +43,21 @@ function parseLoginResponse(data: unknown): LoginResult {
     throw new Error("Login response missing token");
   }
   const mustChangePassword = nestedUser?.mustChangePassword === true;
-  return { token, name, email, mustChangePassword };
+  return { token, name, email, mustChangePassword, ...readAccess(nestedUser) };
+}
+
+/** v2 user object → role name and permission keys. */
+function readAccess(user: Record<string, unknown> | null): AuthAccess {
+  const role =
+    user?.role && typeof user.role === "object"
+      ? (user.role as Record<string, unknown>).name
+      : null;
+  return {
+    role: typeof role === "string" ? role : "",
+    permissions: Array.isArray(user?.permissions)
+      ? user.permissions.filter((k): k is string => typeof k === "string")
+      : [],
+  };
 }
 
 export type LoginPayload = {
@@ -56,6 +71,10 @@ export type LoginResult = {
   email: string;
   /** v2: signed in with a temporary password that must be changed first. */
   mustChangePassword: boolean;
+  /** v2: role name. */
+  role: string;
+  /** v2: permission keys, for showing or hiding parts of the app. */
+  permissions: string[];
 };
 
 /** v2: `POST /auth/login` with the e-mail address. */
@@ -96,7 +115,7 @@ export async function registerUser(payload: RegisterPayload): Promise<unknown> {
  */
 export async function verifyToken(
   token: string
-): Promise<{ mustChangePassword: boolean }> {
+): Promise<{ mustChangePassword: boolean } & AuthAccess> {
   const config: AuthRequestConfig = {
     skipGlobalLoader: true,
     headers: {
@@ -105,7 +124,7 @@ export async function verifyToken(
   };
   const { data } = await apiClient.get<unknown>("/me", config);
   const me = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
-  return { mustChangePassword: me.mustChangePassword === true };
+  return { mustChangePassword: me.mustChangePassword === true, ...readAccess(me) };
 }
 
 /**

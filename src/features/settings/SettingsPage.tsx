@@ -27,9 +27,9 @@ export function SettingsPage({
   // Members and roles reload each other's lists after a change.
   const [rolesVersion, setRolesVersion] = useState(0);
   const [membersVersion, setMembersVersion] = useState(0);
-  // Company and Billing are only for people who can manage members.
+  // Company and workspace settings need manageMembers on the server.
   const tab =
-    (urlTab === "Company" || urlTab === "Billing") && !can("manageMembers")
+    urlTab !== "Members & roles" && !can("manageMembers")
       ? "Members & roles"
       : urlTab;
   // The workspace name. Every member can read /me; /company needs a permission.
@@ -55,10 +55,14 @@ export function SettingsPage({
         <nav className="mt-2 space-y-1">
           {[
             ["Members & roles", Users],
-            ...(can("manageMembers") ? [["Company", Building2] as const] : []),
-            ["Security", ShieldCheck],
-            ["Notifications", Bell],
-            ...(can("manageMembers") ? [["Billing", CreditCard] as const] : []),
+            ...(can("manageMembers")
+              ? ([
+                  ["Company", Building2],
+                  ["Security", ShieldCheck],
+                  ["Notifications", Bell],
+                  ["Billing", CreditCard],
+                ] as const)
+              : []),
           ].map(([name, Icon]) => (
             <button
               key={name as string}

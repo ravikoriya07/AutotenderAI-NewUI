@@ -1,6 +1,8 @@
 import { changePage } from "../shared/changePage";
 import { Assistant } from "../shared/Assistant";
 import { readPermissions, RoleAccess } from "../features/settings/roleAccess";
+import { getAuthAccess, setAuthAccess } from "@/lib/authStorage";
+import { getMe } from "@/services/accountService";
 import type React from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { MotionConfig, motion, useReducedMotion } from "framer-motion";
@@ -102,7 +104,30 @@ function NavRail({
   );
 }
 export function App() {
-  const [role, setRole] = useState("Workspace owner");
+  // The signed-in person's role and permissions, from v2 `/me`.
+  const [access, setAccess] = useState(
+    () => getAuthAccess() ?? { role: "", permissions: [] as string[] },
+  );
+  // A role an admin is previewing from Settings → Role permissions.
+  const [previewRole, setPreviewRole] = useState<string | null>(null);
+  useEffect(() => {
+    // A changed role applies at once on the server: pick it up when the
+    // person comes back to the tab.
+    const refresh = () =>
+      getMe()
+        .then((me) => {
+          const next = {
+            role: me.role?.name ?? "",
+            permissions: me.permissions,
+          };
+          setAuthAccess(next);
+          setAccess(next);
+        })
+        .catch(() => {});
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  const role = previewRole ?? access.role;
   const [page, setPage] = useState<Page>(
     () => locationForPath(window.location.pathname)?.page ?? "Dashboard",
   );
@@ -314,7 +339,9 @@ export function App() {
     document.documentElement.classList.toggle("dark", dark);
     localStorage.setItem("autotender-theme", dark ? "dark" : "light");
   }, [dark]);
-  const permissions = readPermissions()[role] ?? [];
+  const permissions = previewRole
+    ? (readPermissions()[previewRole] ?? [])
+    : access.permissions;
   const canOpenSettings =
     permissions.includes("manageMembers") ||
     permissions.includes("manageRoles");
@@ -336,8 +363,9 @@ export function App() {
     <RoleAccess.Provider
       value={{
         role,
+        permissions,
         preview: (name) => {
-          setRole(name);
+          setPreviewRole(name);
           navigate(
             readPermissions()[name]?.includes("viewProjects")
               ? "Projects"
@@ -376,7 +404,7 @@ export function App() {
               dark={dark}
               onToggleTheme={() => setDark((value) => !value)}
             />
-            {role !== "Workspace owner" && (
+            {previewRole && (
               <div className="app-frame mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-neutral-900">
                 <span>
                   Role preview: <b>{role}</b>
@@ -384,7 +412,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setRole("Workspace owner");
+                    setPreviewRole(null);
                     navigate("Settings");
                   }}
                   className="rounded-lg bg-neutral-900 px-3 py-2 text-xs text-white"
@@ -399,7 +427,9 @@ export function App() {
               )}
               {!canOpenPage(page) ? (
                 <p className="card p-5" role="status">
-                  This role cannot access this section.
+                  {previewRole
+                    ? "This role cannot access this section."
+                    : "You do not have access to this section. Ask a workspace admin."}
                 </p>
               ) : page === "Dashboard" ? (
                 <Dashboard

@@ -240,17 +240,24 @@ export function readPermissions(): Record<string, Permission[]> {
   }
 }
 
-export const RoleAccess = createContext({
+/**
+ * What the app may show. `permissions` are the signed-in person's own (from
+ * v2 `/me`), or a role's while an admin previews that role.
+ */
+export const RoleAccess = createContext<{
+  role: string;
+  permissions: readonly string[];
+  preview: (role: string) => void;
+}>({
   role: "Workspace owner",
+  permissions: allPermissions,
   preview: (_role: string) => {},
 });
 export function useRoleAccess() {
-  const { role, preview } = useContext(RoleAccess);
-  const permissions = readPermissions();
-  const allowed = Object.hasOwn(permissions, role) ? permissions[role] : [];
+  const { role, permissions, preview } = useContext(RoleAccess);
   return {
     role,
     preview,
-    can: (permission: Permission) => allowed.includes(permission),
+    can: (permission: Permission) => permissions.includes(permission),
   };
 }

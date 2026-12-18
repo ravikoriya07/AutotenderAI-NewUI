@@ -6,6 +6,7 @@ import { AppLoading } from "@/shared/PageLoading";
 import {
   clearAuthSession,
   getAuthToken,
+  setAuthAccess,
   setMustChangePassword,
 } from "@/lib/authStorage";
 import { verifyToken } from "@/services/authService";
@@ -70,6 +71,8 @@ export function AuthGate({ children }: AuthGateProps) {
         const me = await verifyToken(token);
         if (cancelled) return;
         setMustChangePassword(me.mustChangePassword);
+        // What this person may see comes from the server on every check.
+        setAuthAccess({ role: me.role, permissions: me.permissions });
         const path = window.location.pathname;
         if (me.mustChangePassword && path !== SET_PASSWORD) {
           router.replace(authPath(SET_PASSWORD, path));

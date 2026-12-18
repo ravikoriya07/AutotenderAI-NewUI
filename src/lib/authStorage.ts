@@ -3,6 +3,10 @@ const NAME_KEY = "autotender_user_name";
 const EMAIL_KEY = "autotender_user_email";
 /** "1" while the user still signs in with a temporary password (v2). */
 const MUST_CHANGE_KEY = "autotender_must_change_password";
+/** The signed-in person's role name and permission keys, from v2 `/me`. */
+const ACCESS_KEY = "autotender_access";
+
+export type AuthAccess = { role: string; permissions: string[] };
 
 export function setAuthSession(
   token: string,
@@ -40,6 +44,29 @@ export function setAuthToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token);
 }
 
+/** Stores what `/auth/login` or `GET /me` said this person may do. */
+export function setAuthAccess(access: AuthAccess): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(ACCESS_KEY, JSON.stringify(access));
+}
+
+export function getAuthAccess(): AuthAccess | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(ACCESS_KEY) ?? "null");
+    if (!v || typeof v !== "object") return null;
+    const o = v as Record<string, unknown>;
+    return {
+      role: typeof o.role === "string" ? o.role : "",
+      permissions: Array.isArray(o.permissions)
+        ? o.permissions.filter((k): k is string => typeof k === "string")
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);
@@ -62,4 +89,5 @@ export function clearAuthSession(): void {
   localStorage.removeItem(NAME_KEY);
   localStorage.removeItem(EMAIL_KEY);
   localStorage.removeItem(MUST_CHANGE_KEY);
+  localStorage.removeItem(ACCESS_KEY);
 }
