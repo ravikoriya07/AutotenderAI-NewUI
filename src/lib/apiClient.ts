@@ -1,5 +1,9 @@
 import axios, { type AxiosInstance } from "axios";
-import { clearAuthSession, getAuthToken } from "@/lib/authStorage";
+import {
+  clearAuthSession,
+  getAuthToken,
+  setMustChangePassword,
+} from "@/lib/authStorage";
 import { globalLoaderStore } from "@/lib/globalLoaderStore";
 import { authPath } from "@/lib/appRoutes";
 
@@ -51,6 +55,19 @@ function attachApiInterceptors(client: AxiosInstance): void {
           // Come back to this page after logging in again.
           window.location.replace(authPath("/login", pathname));
         }
+      }
+      // v2: a temporary password blocks every call until it is changed.
+      const detail = error?.response?.data?.detail;
+      if (
+        status === 403 &&
+        detail?.code === "password_change_required" &&
+        typeof window !== "undefined" &&
+        window.location.pathname !== "/set-password"
+      ) {
+        setMustChangePassword(true);
+        window.location.replace(
+          authPath("/set-password", window.location.pathname)
+        );
       }
       return Promise.reject(error);
     }

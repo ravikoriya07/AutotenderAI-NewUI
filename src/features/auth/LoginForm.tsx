@@ -12,7 +12,7 @@ import {
 import { loginUser } from "@/services/authService";
 import { setAuthSession } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
-import { safeReturnPath } from "@/lib/appRoutes";
+import { authPath, safeReturnPath } from "@/lib/appRoutes";
 import { AuthField, AuthNotice } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
 
@@ -54,12 +54,17 @@ export function LoginForm({
   async function onSubmit(values: LoginFormValues) {
     setFormError(null);
     try {
-      const { token, name, email } = await loginUser({
+      const { token, name, email, mustChangePassword } = await loginUser({
         email: values.email,
         password: values.password,
       });
-      setAuthSession(token, name, email);
-      router.replace(safeReturnPath(next) ?? "/dashboard");
+      setAuthSession(token, name, email, mustChangePassword);
+      // A temporary password must be replaced before anything else works.
+      router.replace(
+        mustChangePassword
+          ? authPath("/set-password", next)
+          : (safeReturnPath(next) ?? "/dashboard"),
+      );
     } catch (err) {
       setFormError(getLoginErrorMessage(err));
     }

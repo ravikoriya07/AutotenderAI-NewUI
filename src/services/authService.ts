@@ -5,11 +5,7 @@ type AuthRequestConfig = AxiosRequestConfig & {
   skipGlobalLoader?: boolean;
 };
 
-function parseLoginResponse(data: unknown): {
-  token: string;
-  name: string;
-  email: string;
-} {
+function parseLoginResponse(data: unknown): LoginResult {
   if (!data || typeof data !== "object") {
     throw new Error("Invalid login response");
   }
@@ -45,7 +41,8 @@ function parseLoginResponse(data: unknown): {
   if (!token) {
     throw new Error("Login response missing token");
   }
-  return { token, name, email };
+  const mustChangePassword = nestedUser?.mustChangePassword === true;
+  return { token, name, email, mustChangePassword };
 }
 
 export type LoginPayload = {
@@ -57,6 +54,8 @@ export type LoginResult = {
   token: string;
   name: string;
   email: string;
+  /** v2: signed in with a temporary password that must be changed first. */
+  mustChangePassword: boolean;
 };
 
 /** v2: `POST /auth/login` with the e-mail address. */
@@ -95,13 +94,37 @@ export async function registerUser(payload: RegisterPayload): Promise<unknown> {
  * v2 has no logout or verify-token endpoint: sign-out only deletes the token,
  * and `GET /me` checks a stored token (401 when it is bad or expired).
  */
-export async function verifyToken(token: string): Promise<boolean> {
+export async function verifyToken(
+  token: string
+): Promise<{ mustChangePassword: boolean }> {
   const config: AuthRequestConfig = {
     skipGlobalLoader: true,
     headers: {
       Authorization: `Bearer ${token}`,
     },
   };
-  await apiClient.get("/me", config);
-  return true;
+  const { data } = await apiClient.get<unknown>("/me", config);
+  const me = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  return { mustChangePassword: me.mustChangePassword === true };
+}
+
+/**
+ * v2 `POST /me/password`. Returns the new token: the server revokes every
+ * older token for this user, so it must replace the stored one.
+ */
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<string> {
+  const config: AuthRequestConfig = { skipGlobalLoader: true };
+  const { data } = await apiClient.post<unknown>(
+    "/me/password",
+    { currentPassword, newPassword },
+    config
+  );
+  const o = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  if (typeof o.accessToken !== "string" || !o.accessToken) {
+    throw new Error("Password response missing token");
+  }
+  return o.accessToken;
 }

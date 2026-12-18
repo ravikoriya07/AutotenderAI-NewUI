@@ -1,16 +1,37 @@
 const TOKEN_KEY = "autotender_auth_token";
 const NAME_KEY = "autotender_user_name";
 const EMAIL_KEY = "autotender_user_email";
+/** "1" while the user still signs in with a temporary password (v2). */
+const MUST_CHANGE_KEY = "autotender_must_change_password";
 
 export function setAuthSession(
   token: string,
   name: string,
-  email: string = ""
+  email: string = "",
+  mustChangePassword: boolean = false
 ): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(NAME_KEY, name);
   localStorage.setItem(EMAIL_KEY, email);
+  setMustChangePassword(mustChangePassword);
+}
+
+export function getMustChangePassword(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(MUST_CHANGE_KEY) === "1";
+}
+
+export function setMustChangePassword(value: boolean): void {
+  if (typeof window === "undefined") return;
+  if (value) localStorage.setItem(MUST_CHANGE_KEY, "1");
+  else localStorage.removeItem(MUST_CHANGE_KEY);
+}
+
+/** Swaps in a new token (v2 revokes the old one after a password change). */
+export function setAuthToken(token: string): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(TOKEN_KEY, token);
 }
 
 export function getAuthToken(): string | null {
@@ -34,4 +55,5 @@ export function clearAuthSession(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(NAME_KEY);
   localStorage.removeItem(EMAIL_KEY);
+  localStorage.removeItem(MUST_CHANGE_KEY);
 }

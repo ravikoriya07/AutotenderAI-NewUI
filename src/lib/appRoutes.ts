@@ -148,9 +148,9 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
   return appPagePaths[location.page];
 }
 
-/** /login or /register, carrying the page to return to when it is safe. */
+/** /login, /register or /set-password, carrying the page to return to when it is safe. */
 export function authPath(
-  base: "/login" | "/register",
+  base: "/login" | "/register" | "/set-password",
   returnTo: string | null | undefined,
   extra: Record<string, string> = {},
 ): string {

@@ -3,11 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AppLoading } from "@/shared/PageLoading";
-import { clearAuthSession, getAuthToken } from "@/lib/authStorage";
+import {
+  clearAuthSession,
+  getAuthToken,
+  setMustChangePassword,
+} from "@/lib/authStorage";
 import { verifyToken } from "@/services/authService";
 import { authPath, safeReturnPath } from "@/lib/appRoutes";
 
 const PUBLIC_ROUTES = new Set(["/login", "/register"]);
+/** Signed in with a temporary password: only this page is open (v2). */
+const SET_PASSWORD = "/set-password";
 
 type AuthGateProps = {
   children: React.ReactNode;
@@ -18,6 +24,7 @@ export function AuthGate({ children }: AuthGateProps) {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
 
+  const onSetPassword = pathname === SET_PASSWORD;
   const isPublicRoute = useMemo(() => {
     if (!pathname) return false;
     return PUBLIC_ROUTES.has(pathname);
@@ -35,12 +42,16 @@ export function AuthGate({ children }: AuthGateProps) {
           return;
         }
         try {
-          await verifyToken(token);
+          const me = await verifyToken(token);
           if (cancelled) return;
           // Live app opens /projects; the client UI starts at its dashboard,
           // or returns to the page the person was trying to open.
           const next = new URLSearchParams(window.location.search).get("next");
-          router.replace(safeReturnPath(next) ?? "/dashboard");
+          router.replace(
+            me.mustChangePassword
+              ? authPath(SET_PASSWORD, next)
+              : (safeReturnPath(next) ?? "/dashboard"),
+          );
         } catch {
           clearAuthSession();
           if (!cancelled) setChecking(false);
@@ -56,8 +67,20 @@ export function AuthGate({ children }: AuthGateProps) {
       }
 
       try {
-        await verifyToken(token);
-        if (!cancelled) setChecking(false);
+        const me = await verifyToken(token);
+        if (cancelled) return;
+        setMustChangePassword(me.mustChangePassword);
+        const path = window.location.pathname;
+        if (me.mustChangePassword && path !== SET_PASSWORD) {
+          router.replace(authPath(SET_PASSWORD, path));
+          return;
+        }
+        if (!me.mustChangePassword && path === SET_PASSWORD) {
+          const next = new URLSearchParams(window.location.search).get("next");
+          router.replace(safeReturnPath(next) ?? "/dashboard");
+          return;
+        }
+        setChecking(false);
       } catch {
         clearAuthSession();
         router.replace(authPath("/login", window.location.pathname));
@@ -69,7 +92,9 @@ export function AuthGate({ children }: AuthGateProps) {
     return () => {
       cancelled = true;
     };
-  }, [isPublicRoute, router]);
+    // Re-check when moving between the app and /set-password too, so the
+    // loader does not stay up after a redirect between them.
+  }, [isPublicRoute, onSetPassword, router]);
 
   if (checking) {
     return <AppLoading label="Checking your session" />;
