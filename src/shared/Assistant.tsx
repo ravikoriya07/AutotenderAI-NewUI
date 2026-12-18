@@ -1,4 +1,5 @@
 import { relevantExcerpts } from "./sourceSearch";
+import { toast } from "@/shared/toast";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -415,7 +416,7 @@ export function Assistant({ focus }: { focus: string }) {
       setHistory((h) => [...h, { question, answer: response, options }]);
     } catch (e) {
       setPrompt(question);
-      setMessage(
+      toast.error(
         e instanceof Error ? e.message : "Could not complete this instruction.",
       );
     } finally {

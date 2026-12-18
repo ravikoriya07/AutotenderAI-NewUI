@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import { createPortal } from "react-dom";
 import { ArrowUp, MessageCircle, X } from "lucide-react";
 import { aiAvailable } from "./ai";
@@ -44,7 +45,6 @@ function Chat({
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState("");
-  const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -65,7 +65,7 @@ function Chat({
   }, [open]);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [open, pending, turns, error]);
+  }, [open, pending, turns]);
   function close() {
     setOpen(false);
     button.current?.focus({ preventScroll: true });
@@ -74,7 +74,6 @@ function Chat({
     const question = raw.trim();
     if (!question || pending) return;
     setPending(question);
-    setError("");
     setDraft("");
     try {
       const answer = reply
@@ -90,7 +89,7 @@ function Chat({
       setTurns((previous) => [...previous, { question, answer }]);
     } catch (e) {
       setDraft(question);
-      setError(e instanceof Error ? e.message : "Could not get a reply.");
+      toast.error(e instanceof Error ? e.message : "Could not get a reply.");
     } finally {
       setPending("");
     }
@@ -161,7 +160,6 @@ function Chat({
                 <p>Working…</p>
               </div>
             )}
-            {error && <p role="alert">{error}</p>}
           </div>
           <form
             onSubmit={(e) => {

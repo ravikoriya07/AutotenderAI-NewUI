@@ -1,4 +1,5 @@
 import { changePage } from "../../shared/changePage";
+import { toast } from "@/shared/toast";
 import { moduleReply, type ChatTurn } from "../../shared/moduleConversation";
 import { aiAvailable } from "../../shared/ai";
 import { useEffect, useRef, useState } from "react";
@@ -39,7 +40,6 @@ export function BidStudio({
   );
   const [presentationChatOpen, setPresentationChatOpen] = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
-  const [chatError, setChatError] = useState("");
   const [connected, setConnected] = useState<boolean>();
   const chatTrigger = useRef<HTMLButtonElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -82,7 +82,6 @@ export function BidStudio({
     const question = prompt.trim();
     if (!question || generating) return;
     setGenerating(true);
-    setChatError("");
     setPrompt("");
     try {
       let answer: string;
@@ -104,7 +103,7 @@ export function BidStudio({
       }
       setTurns((list) => [...list, { question, answer }]);
     } catch (e) {
-      setChatError(e instanceof Error ? e.message : "Could not get a reply.");
+      toast.error(e instanceof Error ? e.message : "Could not get a reply.");
       setPrompt(question);
     } finally {
       setGenerating(false);
@@ -361,7 +360,6 @@ export function BidStudio({
                       Add reply to draft
                     </button>
                   )}
-                  {chatError && <p role="alert">{chatError}</p>}
                 </div>
                 <div className="border-t border-neutral-100 p-4">
                   <div className="rounded-2xl border border-neutral-200 bg-white p-2 shadow-sm">
