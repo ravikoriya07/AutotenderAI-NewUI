@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AppLoading } from "@/shared/PageLoading";
 import {
@@ -12,6 +12,7 @@ import {
 import { verifyToken } from "@/services/authService";
 import { isUnauthorizedApiError } from "@/lib/apiErrorMessage";
 import { authPath, safeReturnPath } from "@/lib/appRoutes";
+import { applySavedTheme } from "@/lib/theme";
 
 const PUBLIC_ROUTES = new Set(["/login", "/register"]);
 /** Signed in with a temporary password: only this page is open (v2). */
@@ -29,6 +30,10 @@ export function AuthGate({ children }: AuthGateProps) {
   // and offer to try again instead of signing the person out.
   const [unreachable, setUnreachable] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  // The <head> script sets the theme on a page load. React resets <html> on
+  // its development remount, so set it again before paint.
+  useLayoutEffect(applySavedTheme, []);
 
   const onSetPassword = pathname === SET_PASSWORD;
   const isPublicRoute = useMemo(() => {

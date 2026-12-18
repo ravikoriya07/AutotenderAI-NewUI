@@ -40,6 +40,7 @@ import {
   type ProjectSection,
 } from "@/lib/appRoutes";
 import { PageLoading } from "@/shared/PageLoading";
+import { THEME_STORAGE_KEY } from "@/lib/theme";
 
 const Analytics = lazy(() => import("../Analytics"));
 type Page = AppPage;
@@ -333,11 +334,11 @@ export function App() {
           : `${page} · AutoTender AI`;
   }, [page, openProject, newProject, accountTab, settingsTab]);
   const [dark, setDark] = useState(
-    () => localStorage.getItem("autotender-theme") === "dark",
+    () => localStorage.getItem(THEME_STORAGE_KEY) === "dark",
   );
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("autotender-theme", dark ? "dark" : "light");
+    localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light");
   }, [dark]);
   const permissions = previewRole
     ? (readPermissions()[previewRole] ?? [])
