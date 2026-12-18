@@ -174,3 +174,15 @@ export async function requestPasswordReset(
     resetLink: typeof o.resetLink === "string" && o.resetLink ? o.resetLink : null,
   };
 }
+
+/**
+ * v2 `POST /auth/reset-password` with the token from the e-mailed link. It
+ * does not sign in; every older session of that person stops working.
+ */
+export async function resetPassword(
+  token: string,
+  newPassword: string
+): Promise<void> {
+  const config: AuthRequestConfig = { skipGlobalLoader: true };
+  await apiClient.post("/auth/reset-password", { token, newPassword }, config);
+}

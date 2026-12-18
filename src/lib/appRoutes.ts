@@ -153,7 +153,11 @@ export const PUBLIC_AUTH_PATHS: ReadonlySet<string> = new Set([
   "/login",
   "/register",
   "/forgot-password",
+  "/reset-password",
 ]);
+
+/** Opened from an e-mailed link: works whether or not someone is signed in here. */
+export const RESET_PASSWORD_PATH = "/reset-password";
 
 /** /login, /register or /set-password, carrying the page to return to when it is safe. */
 export function authPath(

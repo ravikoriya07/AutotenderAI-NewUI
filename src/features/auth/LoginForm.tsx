@@ -39,9 +39,12 @@ function getLoginErrorMessage(err: unknown): string {
 
 export function LoginForm({
   registered,
+  passwordReset = false,
   next,
 }: {
   registered: boolean;
+  /** Arrived from the reset-password page after a successful reset. */
+  passwordReset?: boolean;
   next?: string;
 }) {
   const router = useRouter();
@@ -80,6 +83,10 @@ export function LoginForm({
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       {formError ? (
         <AuthNotice tone="error">{formError}</AuthNotice>
+      ) : passwordReset ? (
+        <AuthNotice tone="success">
+          Your password was changed. You can now sign in.
+        </AuthNotice>
       ) : (
         registered && (
           <AuthNotice tone="success">

@@ -1,5 +1,17 @@
 import { z } from "zod";
 
+/** v2 rules for any new password: 10+ characters, at most 72 bytes, a letter and a number. */
+export const newPasswordRule = z
+  .string()
+  .min(1, "Enter a new password")
+  .min(10, "Use at least 10 characters")
+  .refine(
+    (v) => new TextEncoder().encode(v).length <= 72,
+    "Use at most 72 characters",
+  )
+  .refine((v) => /\p{L}/u.test(v), "Include at least one letter")
+  .refine((v) => /\d/.test(v), "Include at least one number");
+
 /**
  * The v2 password rules, checked before sending: at least 10 characters, at
  * most 72 bytes, a letter and a number, not the e-mail, not the current one.
@@ -12,16 +24,7 @@ export function setPasswordSchema(
   return z
     .object({
       currentPassword: z.string().min(1, `Enter your ${kind} password`),
-      newPassword: z
-        .string()
-        .min(1, "Enter a new password")
-        .min(10, "Use at least 10 characters")
-        .refine(
-          (v) => new TextEncoder().encode(v).length <= 72,
-          "Use at most 72 characters",
-        )
-        .refine((v) => /\p{L}/u.test(v), "Include at least one letter")
-        .refine((v) => /\d/.test(v), "Include at least one number"),
+      newPassword: newPasswordRule,
       confirmPassword: z.string().min(1, "Enter the new password again"),
     })
     .refine(

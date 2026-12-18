@@ -11,7 +11,12 @@ import {
 } from "@/lib/authStorage";
 import { verifyToken } from "@/services/authService";
 import { isUnauthorizedApiError } from "@/lib/apiErrorMessage";
-import { authPath, PUBLIC_AUTH_PATHS, safeReturnPath } from "@/lib/appRoutes";
+import {
+  authPath,
+  PUBLIC_AUTH_PATHS,
+  RESET_PASSWORD_PATH,
+  safeReturnPath,
+} from "@/lib/appRoutes";
 import { applySavedTheme } from "@/lib/theme";
 
 /** Signed in with a temporary password: only this page is open (v2). */
@@ -35,6 +40,7 @@ export function AuthGate({ children }: AuthGateProps) {
   useLayoutEffect(applySavedTheme, []);
 
   const onSetPassword = pathname === SET_PASSWORD;
+  const onResetPassword = pathname === RESET_PASSWORD_PATH;
   const isPublicRoute = useMemo(() => {
     if (!pathname) return false;
     return PUBLIC_AUTH_PATHS.has(pathname);
@@ -47,6 +53,12 @@ export function AuthGate({ children }: AuthGateProps) {
       const token = getAuthToken();
       setChecking(true);
       setUnreachable(false);
+      // A reset link may be opened in a browser where someone is signed in:
+      // show it anyway, the reset ends that session on the server.
+      if (onResetPassword) {
+        if (!cancelled) setChecking(false);
+        return;
+      }
       if (isPublicRoute) {
         if (!token) {
           if (!cancelled) setChecking(false);
@@ -114,7 +126,7 @@ export function AuthGate({ children }: AuthGateProps) {
     };
     // Re-check when moving between the app and /set-password too, so the
     // loader does not stay up after a redirect between them.
-  }, [isPublicRoute, onSetPassword, router, attempt]);
+  }, [isPublicRoute, onSetPassword, onResetPassword, router, attempt]);
 
   if (checking) {
     return <AppLoading label="Checking your session" />;
