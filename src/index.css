@@ -167,6 +167,22 @@ button:disabled {
 .dark [class*="text-violet-600"] {
   color: #c8a8ee !important;
 }
+.dark .work-row {
+  border-color: #2c2b27;
+}
+/* Settings switches: light track with a dark knob when on, like the dark theme's buttons. */
+.dark .app-switch {
+  background-color: #3a3934 !important;
+}
+.dark .app-switch[aria-checked="true"] {
+  background-color: #f3f1ed !important;
+}
+.dark .app-switch .app-switch-knob {
+  background-color: #8f8b83 !important;
+}
+.dark .app-switch[aria-checked="true"] .app-switch-knob {
+  background-color: #11110f !important;
+}
 .dark .bg-rose-50 {
   background-color: #3b222b !important;
 }

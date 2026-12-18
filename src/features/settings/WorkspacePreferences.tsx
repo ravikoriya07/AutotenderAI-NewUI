@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
+import { Switch } from "@/shared/Switch";
 import {
   getWorkspacePreferences,
   saveWorkspacePreferences,
@@ -132,15 +133,19 @@ export function WorkspacePreferences({ section }: { section: string }) {
       <h2 className="font-display text-xl">{section}</h2>
       {section === "Notifications" ? (
         <>
-          {(["assignments", "deadlines"] as const).map((k) => (
-            <label className="work-row" key={k}>
-              {k === "assignments"
-                ? "Project team assignments"
-                : "Upcoming tender deadlines"}
-              <input
-                type="checkbox"
+          {(
+            [
+              ["assignments", "Project team assignments"],
+              ["deadlines", "Upcoming tender deadlines"],
+            ] as const
+          ).map(([k, title]) => (
+            // Clicking the text toggles too: a button is labelled by its <label>.
+            <label className="work-row cursor-pointer" key={k}>
+              {title}
+              <Switch
                 checked={draft[k]}
-                onChange={(e) => edit({ [k]: e.target.checked })}
+                label={title}
+                onChange={(on) => edit({ [k]: on })}
               />
             </label>
           ))}

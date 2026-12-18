@@ -1,10 +1,10 @@
 import { useRoleAccess } from "../settings/roleAccess";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { UserRound, ChevronRight, Bell, ShieldCheck, Plug } from "lucide-react";
 import { AccountIntegrations } from "./AccountIntegrations";
+import { Switch } from "@/shared/Switch";
 import type { AccountTab } from "@/lib/appRoutes";
 import {
   getMe,
@@ -509,19 +509,12 @@ function NotificationsTab() {
               <b className="text-[11px]">{title}</b>
               <p className="mb-0 mt-1 text-[10px] text-neutral-400">{note}</p>
             </div>
-            <button
-              role="switch"
-              aria-checked={value?.[key] ?? false}
-              aria-label={title}
+            <Switch
+              checked={value?.[key] ?? false}
+              label={title}
               disabled={!value}
-              onClick={() => void toggle(key)}
-              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${value?.[key] ? "bg-blue-600" : "bg-neutral-200"}`}
-            >
-              <motion.i
-                animate={{ x: value?.[key] ? 22 : 3 }}
-                className="absolute left-0 top-1 size-5 rounded-full bg-white shadow"
-              />
-            </button>
+              onChange={() => void toggle(key)}
+            />
           </div>
         ))}
       </div>
