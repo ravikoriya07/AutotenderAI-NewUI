@@ -224,7 +224,7 @@ export function BidStudio({
             {presentationChatOpen && (
               <aside
                 aria-label="Bid Copilot"
-                className="max-xl:fixed max-xl:inset-x-2 max-xl:bottom-16 max-xl:z-50 max-xl:max-h-[min(640px,75dvh)] m-3 flex h-[calc(100vh-112px)] w-[calc(100%-24px)] shrink-0 flex-col self-start overflow-hidden rounded-[28px] border border-neutral-200/80 bg-white shadow-[0_12px_35px_rgba(35,32,28,.06)] xl:m-6 xl:ml-0 xl:h-[calc(100vh-128px)] xl:w-[360px]"
+                className="bid-chat max-xl:fixed max-xl:inset-x-2 max-xl:bottom-16 max-xl:z-50 max-xl:max-h-[min(640px,75dvh)] m-3 flex h-[calc(100vh-112px)] w-[calc(100%-24px)] shrink-0 flex-col self-start overflow-hidden rounded-[28px] border border-neutral-200/80 bg-white shadow-[0_12px_35px_rgba(35,32,28,.06)] xl:m-6 xl:ml-0 xl:h-[calc(100vh-128px)] xl:w-[360px]"
               >
                 <div className="relative border-b border-neutral-100 bg-white p-5">
                   <div className="flex items-center justify-between gap-3">

@@ -942,3 +942,15 @@ html[data-page-motion] .page-surface {
     bottom: 84px;
   }
 }
+/* An open chat panel covers the bottom centre on narrower screens (its
+   message box sits there), so toasts move to the top while it is open. */
+@media (max-width: 1199px) {
+  body:has(.mc-panel) .app-toasts {
+    inset: 16px auto auto 50%;
+  }
+}
+@media (max-width: 1279px) {
+  body:has(.bid-chat) .app-toasts {
+    inset: 16px auto auto 50%;
+  }
+}

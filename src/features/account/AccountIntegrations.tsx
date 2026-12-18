@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Switch } from "@/shared/Switch";
 import { toast } from "@/shared/toast";
 import {
   ArrowUpRight,
@@ -313,7 +314,7 @@ function OutlookDialog({
                 {features.map(({ key, title, description }) => (
                   <label
                     key={key}
-                    className="flex items-start gap-3 border-b border-neutral-100 py-3"
+                    className="flex cursor-pointer items-center gap-3 border-b border-neutral-100 py-3"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold">
@@ -323,16 +324,12 @@ function OutlookDialog({
                         {description}
                       </span>
                     </span>
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 shrink-0 accent-accent"
+                    <Switch
                       checked={preferences[key]}
-                      onChange={(event) => {
-                        setPreferences({
-                          ...preferences,
-                          [key]: event.currentTarget.checked,
-                        });
-                      }}
+                      label={title}
+                      onChange={(next) =>
+                        setPreferences({ ...preferences, [key]: next })
+                      }
                     />
                   </label>
                 ))}
