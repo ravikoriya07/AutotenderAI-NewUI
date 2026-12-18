@@ -3,6 +3,16 @@ const fields = [
     "#v-details [id],#enq-return,#enq-link,#enq-works",
   ),
 ].filter((e) => e.matches("input,textarea"));
+// Messages show as the app's toasts instead of browser alert popups.
+window.alert = (message) => {
+  const text = String(message ?? "");
+  const kind = /^(Select at least|No |This company is already)/.test(text)
+    ? "error"
+    : /confirmed|^Saved$/.test(text)
+      ? "success"
+      : "info";
+  parent.postMessage({ type: "enquiry-toast", kind, text }, "*");
+};
 let initialized = false;
 let receivedDialog = null;
 let liveProject = null;

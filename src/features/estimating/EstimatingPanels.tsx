@@ -1,5 +1,6 @@
 import "./estimating-heading.css";
 import { ArrowLeft } from "lucide-react";
+import { toast } from "@/shared/toast";
 import { TenderDocuments } from "../projects/TenderDocuments";
 import { ScheduleImport } from "./ScheduleImport";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -152,9 +153,11 @@ export function EstimatingPanels({
   const update = (fn: (w: Work) => Work) => {
     try {
       saveWork(id, fn);
-      setFeedback("Saved on this device.");
+      setFeedback("");
+      toast.success("Saved on this device.");
     } catch {
-      setFeedback("Could not save. Check available browser storage.");
+      setFeedback("");
+      toast.error("Could not save. Check available browser storage.");
     }
   };
   const schedule = () => [
@@ -197,13 +200,13 @@ export function EstimatingPanels({
   const doGenerate = (t: string[], recipient = "") => {
     try {
       const n = makeEnquiries(id, title, t, recipient);
-      setFeedback(
-        n
-          ? n + " draft enquiries prepared."
-          : "No new enquiries. Check the trade allocation or existing drafts.",
-      );
+      if (n) toast.success(n + " draft enquiries prepared.");
+      else
+        toast.info(
+          "No new enquiries. Check the trade allocation or existing drafts.",
+        );
     } catch {
-      setFeedback("Could not save enquiries.");
+      toast.error("Could not save enquiries.");
     }
   };
   const manualMeasurement = (
@@ -380,7 +383,7 @@ export function EstimatingPanels({
                         ],
                       }));
                     } catch {
-                      setFeedback("Could not save the schedule.");
+                      toast.error("Could not save the schedule.");
                     }
                   }}
                 />
@@ -784,7 +787,8 @@ export function EstimatingPanels({
           <button className="action-dark mt-2">Save notes</button>
         </form>
       )}
-      <p role="status" className="text-xs text-neutral-600">
+      {/* Only form checks; save results are toasts. */}
+      <p role="alert" className="text-xs text-rose-700">
         {feedback}
       </p>
     </section>

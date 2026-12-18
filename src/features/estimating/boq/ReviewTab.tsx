@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import { BoqCard } from "./BoqCard";
 import { Badge } from "./bits";
 import {
@@ -164,17 +165,6 @@ export function ReviewTab({ session }: { session: BoqSession }) {
             >
               Push approved items to pricing
             </button>
-            {session.pushMsg && (
-              <div
-                className={
-                  "boq-small boq-push " +
-                  (session.pushMsg.ok ? "tone-ok" : "tone-bad")
-                }
-                role="status"
-              >
-                {session.pushMsg.text}
-              </div>
-            )}
           </BoqCard>
           <BoqCard title="Query email" className="boq-queries">
             <QueryEmail session={session} />
@@ -423,7 +413,7 @@ function QueryEmail({ session }: { session: BoqSession }) {
       },
       () => {
         bodyRef.current?.select();
-        session.showToast(
+        toast.error(
           "Copy blocked – the message is selected, press Ctrl/Cmd+C.",
         );
       },

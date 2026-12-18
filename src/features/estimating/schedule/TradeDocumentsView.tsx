@@ -8,7 +8,6 @@ import {
   type SowTradeItem,
 } from "@/services/sowService";
 import {
-  ApplyNotice,
   ChangeButtons,
   DownloadButton,
   OverarchingSelect,
@@ -139,7 +138,6 @@ export function TradeDocumentsView({
               choose a trade for each one, then press Apply Changes.
             </p>
           )}
-          <ApplyNotice edits={edits} />
           <div className="sow-trade-sheet sow-trade-alloc">
             {!unallocated && (
               <div className="sow-sheet-band">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "@/shared/toast";
 import { getSources, storeSources } from "../../shared/sourceStore";
 export function ProjectDrawings({
   id,
@@ -53,11 +54,13 @@ export function ProjectDrawings({
                 const list = next.filter(drawing);
                 setFiles(list);
                 setIndex(list.length - 1);
-                setMessage(
+                setMessage("");
+                toast.success(
                   "Drawing saved for this project's takeoff and assistant.",
                 );
               } catch {
-                setMessage("Drawing could not be saved.");
+                setMessage("");
+                toast.error("Drawing could not be saved.");
               }
             }}
           />
@@ -100,7 +103,8 @@ export function ProjectDrawings({
             ))}
         </>
       )}
-      <span role="status" className="text-xs">
+      {/* Only the file check; save results are toasts. */}
+      <span role="alert" className="text-xs">
         {message}
       </span>
     </div>

@@ -9,8 +9,6 @@ import {
   Upload,
 } from "lucide-react";
 import type { SowRevisionChange, SowRevisionDiff } from "@/services/sowService";
-import { ApplyNotice } from "./AllocationControls";
-import type { AllocationEdits } from "./useAllocationEdits";
 
 /** Number of new, amended and deleted lines, for the tab badge. */
 export function revisionChangeCount(diff: SowRevisionDiff | null) {
@@ -175,7 +173,6 @@ export function RevisionView({
   onFile,
   comparing,
   onCompare,
-  edits,
 }: {
   diff: SowRevisionDiff | null;
   file?: File;
@@ -184,9 +181,8 @@ export function RevisionView({
   onFile: (file: File | undefined, error?: string) => void;
   /** True while POST /sow/revision runs; kept by SplitResults across tab changes. */
   comparing: boolean;
-  /** Runs POST /sow/revision; errors show under the file. */
+  /** Runs POST /sow/revision; a failure is a toast. */
   onCompare: () => void;
-  edits: AllocationEdits;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -286,7 +282,6 @@ export function RevisionView({
           </small>
         )}
       </section>
-      <ApplyNotice edits={edits} />
       <div className="sow-rev-results">
         {!diff ? (
           <div className="sow-empty-state">

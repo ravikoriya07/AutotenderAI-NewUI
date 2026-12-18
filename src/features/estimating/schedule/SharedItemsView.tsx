@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link2, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { toast } from "@/shared/toast";
 import {
   downloadSowExport,
   fetchSavedSowSplit,
@@ -12,7 +13,7 @@ import {
   type SowSplit,
   type SowTrade,
 } from "@/services/sowService";
-import { ApplyNotice, DownloadButton } from "./AllocationControls";
+import { DownloadButton } from "./AllocationControls";
 import {
   AddTradeDialog,
   EditSharedDialog,
@@ -80,8 +81,9 @@ export function SharedItemsView({
 
   const ask = (p: Prompt) =>
     new Promise<boolean>((resolve) => setPrompt({ ...p, resolve }));
+  /** A failed change, as a toast: "Could not remove trade. <reason>". */
   const tell = (title: string, text: string) =>
-    ask({ title, text, confirmText: "OK" });
+    toast.error(`${title}. ${text}`);
 
   /** The trade's catalogue id, or one found by its name. */
   const idOf = (trade: SowSharedTrade) =>
@@ -109,14 +111,13 @@ export function SharedItemsView({
   ) {
     busyRef.current = true;
     setBusy(true);
-    edits.setNotice(null);
     try {
       const next = await patchSowSharedItem(jobId, item.id, {
         trades,
         expected_version: item.version,
       });
       onSplitChange(withSharedItem(latest.current, item.id, next));
-      if (success) edits.setNotice({ kind: "success", text: success });
+      if (success) edits.notify({ kind: "success", text: success });
     } catch (err) {
       if (isConflict(err)) await conflict();
       else await tell(failTitle, err instanceof Error ? err.message : failText);
@@ -223,7 +224,6 @@ export function SharedItemsView({
     if (note) added.note = note;
     const trades = [...item.trades.map((t) => payload(t, t.lead)), added];
     busyRef.current = true;
-    edits.setNotice(null);
     try {
       const next = await patchSowSharedItem(jobId, item.id, {
         trades,
@@ -239,7 +239,7 @@ export function SharedItemsView({
         await conflict();
         return "";
       }
-      // As before, a popup; the form opens again for another try.
+      // The form stays open for another try.
       await tell(
         "Could not add trade",
         err instanceof Error && err.message
@@ -254,16 +254,15 @@ export function SharedItemsView({
 
   function openEdit(item: SowSharedItem) {
     if (!item.itemKey)
-      return edits.setNotice({
+      return edits.notify({
         kind: "error",
         text: "This shared item cannot be edited because its line key is missing.",
       });
     if (edits.pending > 0)
-      return edits.setNotice({
+      return edits.notify({
         kind: "warning",
         text: "Apply or discard the pending Full Schedule changes first.",
       });
-    edits.setNotice(null);
     setEditing(item);
   }
 
@@ -289,7 +288,7 @@ export function SharedItemsView({
       if (!next) return "Allocation update did not return valid split data.";
       setEditing(null);
       onSplitChange(next);
-      edits.setNotice({ kind: "success", text: "Shared item updated." });
+      edits.notify({ kind: "success", text: "Shared item updated." });
       return "";
     } catch (err) {
       return err instanceof Error && err.message
@@ -326,7 +325,6 @@ export function SharedItemsView({
         <span className="lead">Lead trade</span>
         <span className="supporting">Supporting trade</span>
       </div>
-      <ApplyNotice edits={edits} />
       <div className="sow-shared-list">
         {!count ? (
           <div className="sow-empty-state">

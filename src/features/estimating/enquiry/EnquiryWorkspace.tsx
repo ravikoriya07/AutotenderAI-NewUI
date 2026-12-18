@@ -1,4 +1,5 @@
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef } from "react";
+import { toast } from "@/shared/toast";
 import { downloadReport } from "../../../shared/office";
 import { inPackage, packageTable } from "../schedule/packages";
 import { makeEnquiries, saveWork } from "../work";
@@ -52,7 +53,6 @@ export default function EnquiryWorkspace({
 }) {
   const documentHtml = use(loadDocument());
   const frame = useRef<HTMLIFrameElement>(null);
-  const [error, setError] = useState("");
   const storage =
     "autotender-enquiry-v1:" + id + (example ? ":example" : ":project");
   function send(message: unknown) {
@@ -85,7 +85,7 @@ export default function EnquiryWorkspace({
     try {
       state = JSON.parse(localStorage.getItem(storage) || "null");
     } catch {
-      setError("Saved enquiry settings could not be read.");
+      toast.error("Saved enquiry settings could not be read.");
     }
     send({
       type: "enquiry-init",
@@ -126,6 +126,12 @@ export default function EnquiryWorkspace({
       )
         return;
       const m = e.data;
+      if (m?.type === "enquiry-toast" && typeof m.text === "string" && m.text) {
+        const kind: "error" | "success" | "info" =
+          m.kind === "error" || m.kind === "success" ? m.kind : "info";
+        toast[kind](m.text.slice(0, 300));
+        return;
+      }
       if (m?.type === "enquiry-back") {
         onBack();
         return;
@@ -143,7 +149,7 @@ export default function EnquiryWorkspace({
         try {
           localStorage.setItem(storage, JSON.stringify(m.state));
         } catch {
-          setError("Enquiry changes could not be saved on this device.");
+          toast.error("Enquiry changes could not be saved on this device.");
         }
       } else if (m?.type === "enquiry-file" && !example) {
         const f = m.file;
@@ -215,7 +221,7 @@ export default function EnquiryWorkspace({
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 2000);
         } catch {
-          setError("The quotation file is unavailable on this device.");
+          toast.error("The quotation file is unavailable on this device.");
         }
       } else if (
         m?.type === "enquiry-confirm" &&
@@ -228,7 +234,7 @@ export default function EnquiryWorkspace({
             if (typeof c.trade === "string" && typeof c.recipient === "string")
               makeEnquiries(id, project?.title || "", [c.trade], c.recipient);
         } catch {
-          setError(
+          toast.error(
             "The selected recipients could not be saved to the project register.",
           );
         }
@@ -301,7 +307,6 @@ export default function EnquiryWorkspace({
     );
   return (
     <>
-      {error && <p role="alert">{error}</p>}
       <iframe
         ref={frame}
         title="Enquiry management workspace"

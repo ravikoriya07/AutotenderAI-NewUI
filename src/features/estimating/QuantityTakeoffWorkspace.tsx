@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import {
   ArrowLeft,
   ChevronDown,
@@ -64,8 +65,6 @@ type PdfPhase = "idle" | "loading" | "ready" | "error";
 type Prompt = Parameters<Confirm>[0] & { resolve: (ok: boolean) => void };
 const isNavigation = (t: TakeoffTool) => t === "pointer" || t === "hand";
 const narrow = () => window.innerWidth < 780;
-/** How long a message stays on screen (the live app's toasts). */
-const NOTICE_MS = 4000;
 const filename = (path: string) => path.split(/[\\/]/).pop() || path;
 
 // The open drawing lives in the URL (?path=pdfs/…) so a refresh reopens it,
@@ -117,11 +116,6 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
   // The result card; hidden after a tool change until the next run.
   const [resultVisible, setResultVisible] = useState(false);
   const [resultStamp, setResultStamp] = useState(0);
-  const [notice, setNotice] = useState<{
-    kind: "success" | "error";
-    text: string;
-    at: number;
-  } | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   // The right panel: saved items (Select / Pan) or the tool's options.
   const [saved, setSaved] = useState(false);
@@ -131,10 +125,8 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
     setLastToolState(mode);
     setResultVisible(false);
   }, []);
-  const notify = useCallback<Notify>(
-    (kind, text) => setNotice({ kind, text, at: Date.now() }),
-    [],
-  );
+  // Results go to the app-wide toasts.
+  const notify = useCallback<Notify>((kind, text) => toast[kind](text), []);
   const confirm = useCallback<Confirm>(
     (p) => new Promise((resolve) => setPrompt({ ...p, resolve })),
     [],
@@ -211,25 +203,6 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
     notify,
     showResult,
   });
-  // A message stays 4 s, waits while the pointer is on it and closes when
-  // clicked, like the live app's toasts.
-  const [noticeHover, setNoticeHover] = useState(false);
-  const noticeLeft = useRef(NOTICE_MS);
-  useEffect(() => {
-    noticeLeft.current = NOTICE_MS;
-  }, [notice]);
-  useEffect(() => {
-    if (!notice || noticeHover) return;
-    const start = Date.now();
-    const t = window.setTimeout(() => setNotice(null), noticeLeft.current);
-    return () => {
-      window.clearTimeout(t);
-      noticeLeft.current = Math.max(
-        0,
-        noticeLeft.current - (Date.now() - start),
-      );
-    };
-  }, [notice, noticeHover]);
   // Add Missing Count / Highlight end when another tool's panel takes over.
   const { manualAdd, setManualAdd, setRoi, searchManual, setSearchManual } = ac;
   useEffect(() => {
@@ -1051,23 +1024,6 @@ export function QuantityTakeoffWorkspace({ id, projectName, onBack }: Props) {
           )}
         </div>
       </div>
-      {notice && (
-        <p
-          key={notice.at}
-          className="to-notice"
-          data-kind={notice.kind}
-          role={notice.kind === "error" ? "alert" : "status"}
-          title="Click to close"
-          onClick={() => {
-            setNotice(null);
-            setNoticeHover(false);
-          }}
-          onMouseEnter={() => setNoticeHover(true)}
-          onMouseLeave={() => setNoticeHover(false)}
-        >
-          {notice.text}
-        </p>
-      )}
       {busy && (
         <BusyOverlay text={ac.searching ? "Searching…" : "Analyzing…"} />
       )}

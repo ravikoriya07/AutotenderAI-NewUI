@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, X } from "lucide-react";
+import { toast } from "@/shared/toast";
 import type { SowSharedItem, SowTrade } from "@/services/sowService";
 import { isNaTrade, overarchingChoices } from "./useAllocationEdits";
 
@@ -150,7 +151,6 @@ export function EditSharedDialog({
   const [picked, setPicked] = useState(originalOverarching);
   const overarching = na ? "N/A" : choices.includes(picked) ? picked : "";
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
 
   // Only the fields that differ from the saved line are sent.
   const request: {
@@ -167,10 +167,9 @@ export function EditSharedDialog({
   async function save() {
     if (!canSave) return;
     setSaving(true);
-    setError("");
     const message = await onSave(request);
     if (message) {
-      setError(message);
+      toast.error(message);
       setSaving(false);
     }
   }
@@ -243,11 +242,6 @@ export function EditSharedDialog({
         </select>
       </label>
       {saving && <Saving text="Saving…" />}
-      {error && (
-        <p className="sow-form-error" role="alert">
-          {error}
-        </p>
-      )}
     </SowModal>
   );
 }
@@ -290,7 +284,6 @@ export function AddTradeDialog({
   const [scopeIndex, setScopeIndex] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const trade: SowTrade | undefined = tradeIndex
     ? choices[Number(tradeIndex)]
     : undefined;
@@ -301,10 +294,9 @@ export function AddTradeDialog({
   async function save() {
     if (!canSave || !trade) return;
     setSaving(true);
-    setError("");
     const message = await onSave(trade, scope, note.trim());
     // On success the dialog closes; otherwise the form opens again, as before.
-    setError(message);
+    if (message) toast.error(message);
     setSaving(false);
   }
 
@@ -397,11 +389,6 @@ export function AddTradeDialog({
         </>
       )}
       {saving && <Saving text="Saving this trade…" />}
-      {error && (
-        <p className="sow-form-error" role="alert">
-          {error}
-        </p>
-      )}
     </SowModal>
   );
 }

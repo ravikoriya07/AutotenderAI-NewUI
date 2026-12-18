@@ -880,6 +880,28 @@ html[data-page-motion] .page-surface {
 .app-toast[data-kind="error"] .app-toast-icon {
   color: #fb7185;
 }
+.app-toast[data-kind="info"] .app-toast-icon {
+  color: rgba(255, 255, 255, 0.75);
+}
+.app-toast-action {
+  display: block;
+  margin-top: 8px;
+  border-radius: 8px;
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-weight: 700;
+}
+.app-toast-action:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.dark .app-toast-action {
+  background: rgba(24, 24, 21, 0.08);
+  color: #181815;
+}
+.dark .app-toast-action:hover {
+  background: rgba(24, 24, 21, 0.14);
+}
 .app-toast-close {
   display: grid;
   place-items: center;
@@ -903,6 +925,9 @@ html[data-page-motion] .page-surface {
 }
 .dark .app-toast[data-kind="error"] .app-toast-icon {
   color: #e11d48;
+}
+.dark .app-toast[data-kind="info"] .app-toast-icon {
+  color: #57534e;
 }
 .dark .app-toast-close {
   color: rgba(24, 24, 21, 0.55);

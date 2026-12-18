@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CircleAlert, CircleCheck, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import {
   dismissToast,
   subscribeToasts,
@@ -96,12 +96,13 @@ export function ToastHost() {
 
 function Toast({ item }: { item: ToastItem }) {
   const [paused, setPaused] = useState(false);
-  const left = useRef(TOAST_MS[item.kind]);
+  const ms = item.ms ?? TOAST_MS[item.kind];
+  const left = useRef(ms);
 
   // A repeat of the same message (new `at`) starts the full time again.
   useEffect(() => {
-    left.current = TOAST_MS[item.kind];
-  }, [item.at, item.kind]);
+    left.current = ms;
+  }, [item.at, ms]);
 
   useEffect(() => {
     if (paused) return;
@@ -113,7 +114,12 @@ function Toast({ item }: { item: ToastItem }) {
     };
   }, [paused, item.id, item.at]);
 
-  const Icon = item.kind === "error" ? CircleAlert : CircleCheck;
+  const Icon =
+    item.kind === "error"
+      ? CircleAlert
+      : item.kind === "info"
+        ? Info
+        : CircleCheck;
   return (
     <motion.div
       layout
@@ -128,7 +134,21 @@ function Toast({ item }: { item: ToastItem }) {
       onPointerLeave={() => setPaused(false)}
     >
       <Icon className="app-toast-icon" aria-hidden="true" />
-      <span className="min-w-0 flex-1">{item.text}</span>
+      <span className="min-w-0 flex-1">
+        {item.text}
+        {item.action && (
+          <button
+            type="button"
+            className="app-toast-action"
+            onClick={() => {
+              dismissToast(item.id);
+              item.action?.onClick();
+            }}
+          >
+            {item.action.label}
+          </button>
+        )}
+      </span>
       <button
         type="button"
         aria-label="Close"

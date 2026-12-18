@@ -1123,30 +1123,6 @@ body:has(.takeoff) .app-content > header {
   color: var(--to-accent);
 }
 
-/* Short messages after an action (the live app's toasts). */
-.to-notice {
-  position: fixed;
-  z-index: 60;
-  left: 50%;
-  top: 20px;
-  transform: translateX(-50%);
-  max-width: min(420px, calc(100vw - 32px));
-  padding: 10px 16px;
-  border: 1px solid var(--to-line);
-  border-left: 4px solid #16a34a;
-  border-radius: 12px;
-  background: var(--to-paper);
-  box-shadow: var(--to-shadow);
-  color: var(--to-ink);
-  font-size: 13px;
-  font-weight: 550;
-}
-.to-notice {
-  cursor: pointer;
-}
-.to-notice[data-kind="error"] {
-  border-left-color: #dc2626;
-}
 .to-busy {
   position: fixed;
   z-index: 70;

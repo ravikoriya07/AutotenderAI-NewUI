@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { toast } from "@/shared/toast";
 import {
   defaultInputs,
   evalExpr,
@@ -49,8 +50,6 @@ export type BoqDoc = {
 export type LogLine = { time: string; text: string; tone?: "w" | "e" | "g" };
 
 export type BgStatus = { text: string; pct: number; done: boolean };
-
-export type Toast = { content: ReactNode; id: number };
 
 export type Highlight = { els: string[]; conflict: boolean };
 const noHighlight: Highlight = { els: [], conflict: false };
@@ -116,8 +115,6 @@ export type EmailDraft = {
   edited: boolean;
 };
 
-export type PushMsg = { ok: boolean; text: string };
-
 export function useBoqSession(goTab: (tab: BoqTabId) => void) {
   const toTab = useRef(goTab);
   useEffect(() => {
@@ -134,7 +131,6 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
   const [docs, setDocs] = useState<BoqDoc[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [bg, setBg] = useState<BgStatus | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
   const [processing, setProcessing] = useState(false);
   const [ran, setRan] = useState(false);
   const [projSub, setProjSub] = useState(noProjectText);
@@ -163,20 +159,17 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
   const [specCat, setSpecCat] = useState("all");
   /** Bumped when inputs change from outside the Inputs table. */
   const [inputsRev, setInputsRev] = useState(0);
-  /** Result of Push approved items to pricing. */
-  const [pushMsg, setPushMsg] = useState<PushMsg | null>(null);
   const [email, setEmail] = useState<EmailDraft | null>(null);
 
   // Live values for the async processing steps and event handlers.
   const busy = useRef({ processing: false, ran: false });
   const alive = useRef(true);
-  const timers = useRef<{ toast?: number; bg?: number }>({});
+  const timers = useRef<{ bg?: number }>({});
   useEffect(() => {
     alive.current = true;
     const t = timers.current;
     return () => {
       alive.current = false;
-      clearTimeout(t.toast);
       clearTimeout(t.bg);
     };
   }, []);
@@ -186,15 +179,6 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
       setLog((l) => [...l, { time: now(), text, tone }]),
     [],
   );
-  const showToast = useCallback((content: ReactNode, ms = 6000) => {
-    clearTimeout(timers.current.toast);
-    setToast({ content, id: Date.now() });
-    timers.current.toast = window.setTimeout(() => setToast(null), ms);
-  }, []);
-  const hideToast = useCallback(() => {
-    clearTimeout(timers.current.toast);
-    setToast(null);
-  }, []);
   const showBg = (text: string, pct: number, done = false) => {
     clearTimeout(timers.current.bg);
     setBg({ text, pct, done });
@@ -332,7 +316,6 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
 
   /** Review queue: Confirm decision on an issue. */
   function applyDecision(k: string, optKey: string) {
-    setPushMsg(null);
     const o = project.issueDetail[k]?.opts.find((x) => x.k === optKey);
     if (!o) return;
     const at = now(),
@@ -388,7 +371,6 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
 
   /** Review queue: Undo a decision, restoring what it changed. */
   function undoDecision(k: string) {
-    setPushMsg(null);
     const S = state.issueState[k];
     const issueState = { ...state.issueState };
     delete issueState[k];
@@ -415,10 +397,9 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
         project.issues[k].sev === "conflict" && issueOpen(project, state, k),
     );
     if (confK.length) {
-      setPushMsg({
-        ok: false,
-        text: `Blocked by ${confK.length} open conflict(s): ${confK.map((k) => project.issues[k].title).join("; ")}`,
-      });
+      toast.error(
+        `Blocked by ${confK.length} open conflict(s): ${confK.map((k) => project.issues[k].title).join("; ")}`,
+      );
       return;
     }
     const st = (i: (typeof project.items)[number]) =>
@@ -429,10 +410,9 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     const held = project.items.filter((i) =>
       ["needs_review", "provisional"].includes(st(i)),
     ).length;
-    setPushMsg({
-      ok: true,
-      text: `✓ ${ok} items sent to pricing engine (simulated). ${held} held for review.`,
-    });
+    toast.success(
+      `${ok} items sent to pricing engine (simulated). ${held} held for review.`,
+    );
     addAudit(`pushed ${ok} items to pricing`);
   }
 
@@ -556,24 +536,15 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
           : " Quantities come from the inputs on the Inputs tab – check any marked “assumed”."}
       </>,
     );
-    showToast(
-      <>
-        <b>Schedule of works ready</b>
-        <br />
-        {live} items · {confTxt} to resolve
-        <br />
-        <button
-          type="button"
-          className="boq-btn small"
-          onClick={() => {
-            toTab.current("schedule");
-            hideToast();
-          }}
-        >
-          Open schedule
-        </button>
-      </>,
-      9000,
+    toast.success(
+      `Schedule of works ready · ${live} items · ${confTxt} to resolve`,
+      {
+        action: {
+          label: "Open schedule",
+          onClick: () => toTab.current("schedule"),
+        },
+        ms: 9000,
+      },
     );
     timers.current.bg = window.setTimeout(() => {
       if (!busy.current.processing) setBg(null);
@@ -593,15 +564,15 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
       return;
     }
     if (list.some((d) => d.readable && !d.known))
-      showToast(
+      toast.info(
         "Processing your own jobs needs the reading engine, which is not available yet. The 9 Tynan Close example works.",
-        9000,
+        { ms: 9000 },
       );
   }
 
   function addFiles(files: File[]) {
     if (busy.current.ran) {
-      showToast(
+      toast.error(
         "A project is already loaded – press Clear project to start a new one.",
       );
       return;
@@ -656,7 +627,6 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     setBg(null);
     setLog([]);
     setAudit([]);
-    setPushMsg(null);
     setEmail(null);
   }
 
@@ -673,8 +643,6 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     docs,
     log,
     bg,
-    toast,
-    hideToast,
     processing,
     ran,
     projSub,
@@ -717,11 +685,9 @@ export function useBoqSession(goTab: (tab: BoqTabId) => void) {
     applyDecision,
     undoDecision,
     pushToPricing,
-    pushMsg,
     email,
     setEmail,
     addAudit,
-    showToast,
     inputsSheet,
     setInputsSheet,
     inputsZoom,

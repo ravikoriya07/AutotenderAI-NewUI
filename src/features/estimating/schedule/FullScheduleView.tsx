@@ -7,7 +7,6 @@ import {
   type SowSplit,
 } from "@/services/sowService";
 import {
-  ApplyNotice,
   ChangeButtons,
   DownloadButton,
   OverarchingSelect,
@@ -204,7 +203,6 @@ export function FullScheduleView({
           />
         </div>
       </div>
-      <ApplyNotice edits={edits} />
       {/* A new sheet opens at the top, as before. */}
       <div className="sow-scroll" key={sheet.name}>
         <table className="sow-api-table">

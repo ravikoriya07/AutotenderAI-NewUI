@@ -119,21 +119,7 @@ export function ChangeButtons({ edits }: { edits: AllocationEdits }) {
   );
 }
 
-/** Result of Apply or a download. */
-export function ApplyNotice({ edits }: { edits: AllocationEdits }) {
-  if (!edits.notice) return null;
-  return (
-    <p
-      className={"sow-apply-notice " + edits.notice.kind}
-      role={edits.notice.kind === "error" ? "alert" : "status"}
-    >
-      <span aria-hidden="true">●</span>
-      {edits.notice.text}
-    </p>
-  );
-}
-
-/** A download button that shows Downloading… and reports a failure in the notice. */
+/** A download button that shows Downloading… and reports a failure in a toast. */
 export function DownloadButton({
   label,
   edits,
@@ -148,11 +134,10 @@ export function DownloadButton({
   const [busy, setBusy] = useState(false);
   async function click() {
     setBusy(true);
-    edits.setNotice(null);
     try {
       await run();
     } catch (err) {
-      edits.setNotice({
+      edits.notify({
         kind: "error",
         text: err instanceof Error ? err.message : "Download failed.",
       });

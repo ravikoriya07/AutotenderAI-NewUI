@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import {
   ArrowLeft,
   ArrowRight,
@@ -59,7 +60,7 @@ export function SplitResults({
   onReload: () => void;
 }) {
   const edits = useAllocationEdits(jobId, split, onSplitChange);
-  const { setNotice } = edits;
+  const { notify } = edits;
   // A new split opens on Full Schedule, as before.
   const [view, setView] =
     useState<(typeof views)[number]["name"]>("Full Schedule");
@@ -71,8 +72,7 @@ export function SplitResults({
     if (lastRun.current === runCount) return;
     lastRun.current = runCount;
     setView("Full Schedule");
-    setNotice(null);
-  }, [runCount, setNotice]);
+  }, [runCount]);
   const [picked, setPicked] = useState("");
   // Keep the chosen document while it still exists, else the first one.
   const activeId = split.pricingDocuments.some((d) => d.id === picked)
@@ -99,22 +99,20 @@ export function SplitResults({
   async function compare() {
     if (comparing || !revisedFile) return;
     setComparing(true);
-    setNotice(null);
     onRevisedFile(revisedFile);
     try {
       const next = await submitSowRevision(jobId, revisedFile);
       setCompared({ sheets: latest.current.sheets, diff: next });
       setView("Revision Diff");
       const found = revisionChangeCount(next);
-      setNotice({
+      notify({
         kind: "success",
         text: found
           ? `${found} change${found === 1 ? "" : "s"} found in the revised schedule.`
           : "No changes found in the revised schedule.",
       });
     } catch (err) {
-      onRevisedFile(
-        revisedFile,
+      toast.error(
         err instanceof Error && err.message
           ? err.message
           : "Revision compare failed. Please try again.",
@@ -153,7 +151,7 @@ export function SplitResults({
           type="button"
           className="sow-primary"
           onClick={() =>
-            edits.setNotice({
+            edits.notify({
               kind: "info",
               text:
                 split.trades.length +
@@ -172,7 +170,6 @@ export function SplitResults({
           value={view}
           onChange={(e) => {
             setView(e.target.value as (typeof views)[number]["name"]);
-            edits.setNotice(null);
           }}
         >
           {views.map(({ name }) => (
@@ -195,7 +192,6 @@ export function SplitResults({
             aria-pressed={view === name}
             onClick={() => {
               setView(name);
-              edits.setNotice(null);
             }}
           >
             <Icon size={15} />
@@ -230,7 +226,6 @@ export function SplitResults({
           onFile={onRevisedFile}
           comparing={comparing}
           onCompare={() => void compare()}
-          edits={edits}
         />
       ) : view === "Shared Items" ? (
         <SharedItemsView
@@ -248,7 +243,6 @@ export function SplitResults({
           activeId={activeId}
           onSelect={(id) => {
             setPicked(id);
-            edits.setNotice(null);
           }}
         />
       )}

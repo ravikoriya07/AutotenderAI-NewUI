@@ -2099,42 +2099,6 @@
   border-color: #c2413b;
   background: color-mix(in srgb, #c2413b 8%, var(--paper));
 }
-.sow-module .sow-apply-notice {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  margin: 10px 0 0;
-  padding: 8px 14px;
-  border-radius: 9px;
-  font-size: 12px;
-  background: var(--tint);
-}
-.sow-module .sow-apply-notice > span {
-  font-size: 9px;
-  color: var(--accent);
-}
-.sow-module .sow-apply-notice.success > span {
-  color: #218863;
-}
-.sow-module .sow-apply-notice.warning {
-  background: #fff1d6;
-}
-.sow-module .sow-apply-notice.warning > span {
-  color: #d98a12;
-}
-.sow-module .sow-apply-notice.error {
-  background: color-mix(in srgb, #c2413b 10%, var(--paper));
-  color: #c2413b;
-}
-.sow-module .sow-apply-notice.error > span {
-  color: #c2413b;
-}
-.dark .sow-module .sow-apply-notice.warning {
-  background: color-mix(in srgb, #d98a12 18%, var(--paper));
-}
-.dark .sow-module .sow-apply-notice.error {
-  color: #ff9d97;
-}
 .sow-change-bar {
   display: flex;
   flex-wrap: wrap;
@@ -2518,13 +2482,6 @@
   color: var(--muted);
   font-size: 12px;
 }
-.sow-form-error {
-  color: #c2413b;
-  font-size: 12px;
-}
-.dark .sow-form-error {
-  color: #ff9d97;
-}
 .sow-form-dialog footer {
   display: flex;
   justify-content: flex-end;
@@ -2883,9 +2840,6 @@
   font-size: 12.5px;
   line-height: 1.5;
 }
-.sow-workbook-view .sow-apply-notice {
-  margin: 0;
-}
 .sow-wb-section {
   display: grid;
   gap: 10px;
@@ -3090,12 +3044,6 @@
   font-weight: 600;
   text-decoration: underline;
 }
-.sow-module small.sow-ems-message {
-  display: block;
-  margin: -2px 0 8px;
-  color: var(--accent);
-  font-size: 11px;
-}
 .sow-ems-note {
   display: flex;
   align-items: flex-start;
@@ -3147,21 +3095,6 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-}
-.sow-module small.sow-convert-status {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-}
-.sow-module small.sow-convert-status.ok {
-  color: #218863;
-}
-.sow-module small.sow-convert-status.error {
-  color: #c2413b;
-}
-.dark .sow-module small.sow-convert-status.error {
-  color: #ff9d97;
 }
 .sow-step label.sow-drop.is-over {
   background: var(--tint);

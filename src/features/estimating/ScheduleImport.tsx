@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "@/shared/toast";
 import { officeText } from "../../shared/officeText";
 import { readWork, saveWork, saveSchedule, type ScheduleRow } from "./work";
 function fields(text: string, separator: string) {
@@ -157,9 +158,9 @@ export function ScheduleImport({
                   ],
                 }));
                 setCandidate(null);
-                setMessage("Revised schedule applied.");
+                toast.success("Revised schedule applied.");
               } catch {
-                setMessage("Could not save the revision.");
+                toast.error("Could not save the revision.");
               }
             }}
           >
@@ -167,7 +168,8 @@ export function ScheduleImport({
           </button>
         </>
       )}
-      <p role="status" className="text-xs">
+      {/* Only the file check; Apply results are toasts. */}
+      <p role="alert" className="text-xs">
         {message}
       </p>
       {readWork(id).revisions.length > 0 && (

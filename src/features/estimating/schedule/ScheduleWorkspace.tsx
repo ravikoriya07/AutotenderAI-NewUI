@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import {
   ArrowDownUp,
   ArrowLeft,
   ArrowRight,
   ChevronDown,
-  CircleCheck,
-  CircleX,
   FileSpreadsheet,
   FileText,
   Globe,
@@ -164,7 +163,6 @@ export default function ScheduleWorkspace({
   const [source, setSource] = useState<File>(),
     [emsIndex, setEmsIndex] = useState(-1),
     [fileError, setFileError] = useState(""),
-    [emsNotice, setEmsNotice] = useState(""),
     [specs, setSpecs] = useState<File[]>([]),
     [drawings, setDrawings] = useState<File[]>([]),
     [uploadError, setUploadError] = useState("");
@@ -214,11 +212,7 @@ export default function ScheduleWorkspace({
     [revisionError, setRevisionError] = useState("");
   // The Create Workbook template stays when the split runs again, like before.
   const workbook = useWorkbookForm(id);
-  const [converting, setConverting] = useState(false),
-    [convertStatus, setConvertStatus] = useState<{
-      ok: boolean;
-      text: string;
-    } | null>(null);
+  const [converting, setConverting] = useState(false);
   const workspace = useRef<HTMLElement>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -261,7 +255,6 @@ export default function ScheduleWorkspace({
   async function convertSource() {
     if (!source || converting) return;
     setConverting(true);
-    setConvertStatus(null);
     try {
       const items = await parseSchedule(source, methods[0], true, true);
       const lines = [
@@ -284,18 +277,13 @@ export default function ScheduleWorkspace({
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setConvertStatus({
-        ok: true,
-        text: "Downloaded as CSV — open in Excel to save as .xlsx",
-      });
+      toast.success("Downloaded as CSV — open in Excel to save as .xlsx");
     } catch (e) {
-      setConvertStatus({
-        ok: false,
-        text:
-          e instanceof Error && e.message
-            ? e.message
-            : "Could not convert the schedule.",
-      });
+      toast.error(
+        e instanceof Error && e.message
+          ? e.message
+          : "Could not convert the schedule.",
+      );
     } finally {
       setConverting(false);
     }
@@ -369,10 +357,10 @@ export default function ScheduleWorkspace({
       setSplitRun(null);
     } catch (err) {
       if (controller.signal.aborted) return;
-      // As before, a failed run leaves the empty screen and the reason by the button.
+      // As before, a failed run leaves the empty screen; the reason is a toast.
       setSplitOverride(null);
       setSplitRun(null);
-      showRunError(
+      toast.error(
         sowErrorMessage(err, "Trade split failed. Please try again."),
       );
     }
@@ -406,7 +394,6 @@ export default function ScheduleWorkspace({
     setRevision(undefined);
     setRevisionError("");
     setSource(undefined);
-    setConvertStatus(null);
     setSpecs([]);
     setDrawings([]);
     setUploadError("");
@@ -428,8 +415,6 @@ export default function ScheduleWorkspace({
     }
     setFileError("");
     setRunError("");
-    setEmsNotice("");
-    setConvertStatus(null);
     setSource(f);
     setEmsIndex(-1);
     expand(1);
@@ -437,7 +422,6 @@ export default function ScheduleWorkspace({
   /** Old "change" on the file pill: back to the EMS list and the drop zone. */
   function clearSource() {
     setSource(undefined);
-    setConvertStatus(null);
     setRunError("");
     expand(1);
   }
@@ -518,22 +502,6 @@ export default function ScheduleWorkspace({
                         </>
                       )}
                     </button>
-                    {convertStatus && (
-                      <small
-                        role={convertStatus.ok ? "status" : "alert"}
-                        className={
-                          "sow-convert-status " +
-                          (convertStatus.ok ? "ok" : "error")
-                        }
-                      >
-                        {convertStatus.ok ? (
-                          <CircleCheck size={13} />
-                        ) : (
-                          <CircleX size={13} />
-                        )}
-                        {convertStatus.text}
-                      </small>
-                    )}
                   </div>
                 )}
               </>
@@ -591,7 +559,7 @@ export default function ScheduleWorkspace({
                   <button
                     type="button"
                     onClick={() =>
-                      setEmsNotice(
+                      toast.info(
                         "Opens the EMS document browser to select a loaded schedule",
                       )
                     }
@@ -599,11 +567,6 @@ export default function ScheduleWorkspace({
                     EMS document browser ↗
                   </button>
                 </p>
-                {emsNotice && (
-                  <small role="status" className="sow-ems-message">
-                    {emsNotice}
-                  </small>
-                )}
               </>
             )}
             {fileError && (

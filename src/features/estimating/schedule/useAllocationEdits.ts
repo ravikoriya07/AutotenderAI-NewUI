@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import {
   fetchSavedSowSplit,
   patchSowAllocations,
@@ -49,6 +50,12 @@ export type ApplyNotice = {
   text: string;
 };
 
+/** Shows a Schedule of Works result as a toast; a warning shows as an error. */
+export function notifySow({ kind, text }: ApplyNotice) {
+  if (kind === "warning") toast.error(text);
+  else toast[kind](text);
+}
+
 /** Overarching names offered for a trade. */
 export function overarchingChoices(
   tradeId: string,
@@ -76,7 +83,6 @@ export function useAllocationEdits(
 ) {
   const [edits, setEdits] = useState<Edits>(none);
   const [applying, setApplying] = useState(false);
-  const [notice, setNotice] = useState<ApplyNotice | null>(null);
   const job = useRef(jobId);
   useEffect(() => {
     job.current = jobId;
@@ -179,7 +185,6 @@ export function useAllocationEdits(
       return;
     const requestJob = jobId;
     setApplying(true);
-    setNotice(null);
     try {
       const saved = await patchSowAllocations(requestJob, request);
       // Reload so the table shows what the server saved; fall back to the PATCH response.
@@ -190,7 +195,7 @@ export function useAllocationEdits(
         throw new Error("Allocation update did not return valid split data.");
       setEdits(none);
       onSplitChange(next);
-      setNotice(
+      notifySow(
         saved.sharedSaved
           ? {
               kind: "success",
@@ -207,7 +212,7 @@ export function useAllocationEdits(
       );
     } catch (err) {
       if (job.current !== requestJob) return;
-      setNotice({
+      notifySow({
         kind: "error",
         text:
           err instanceof Error && err.message
@@ -222,8 +227,7 @@ export function useAllocationEdits(
   return {
     pending,
     applying,
-    notice,
-    setNotice,
+    notify: notifySow,
     rowValues,
     changeTrade,
     changeOverarching,

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import {
-  CircleCheck,
   CircleX,
   ClipboardList,
   FileSpreadsheet,
@@ -16,10 +16,10 @@ import {
   type SowSplit,
   type SowWorkbookSection,
 } from "@/services/sowService";
-import { ApplyNotice } from "./AllocationControls";
 import type { AllocationEdits } from "./useAllocationEdits";
 
-type WorkbookStatus = { kind: "info" | "success" | "error"; text: string };
+/** Form checks and progress; the result is a toast. */
+type WorkbookStatus = { kind: "info" | "error"; text: string };
 
 /**
  * The Create Workbook form. The workspace keeps it, so the template, ticks and
@@ -88,16 +88,15 @@ export function useWorkbookForm(jobId: string) {
         include:
           checked.length === sowWorkbookSections.length ? undefined : checked,
       });
-      setStatus({ kind: "success", text: "Workbook downloaded" });
+      toast.success("Workbook downloaded");
     } catch (err) {
-      setStatus({
-        kind: "error",
-        text:
-          err instanceof Error && err.message
-            ? err.message
-            : "Workbook generation failed",
-      });
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Workbook generation failed",
+      );
     } finally {
+      setStatus(null);
       setBuilding(false);
     }
   }
@@ -174,7 +173,6 @@ export function WorkbookView({
           </p>
         </div>
       </header>
-      <ApplyNotice edits={edits} />
 
       <div className="sow-wb-body">
         <section className="sow-wb-section" aria-label="Workbook template">
@@ -230,7 +228,7 @@ export function WorkbookView({
                 <button
                   type="button"
                   onClick={() =>
-                    edits.setNotice({
+                    edits.notify({
                       kind: "info",
                       text: "Opens the EMS template library",
                     })
@@ -331,7 +329,6 @@ export function WorkbookView({
             className={"sow-wb-status " + form.status.kind}
             role={form.status.kind === "error" ? "alert" : "status"}
           >
-            {form.status.kind === "success" && <CircleCheck size={14} />}
             {form.status.kind === "error" && <CircleX size={14} />}
             {form.status.text}
           </p>

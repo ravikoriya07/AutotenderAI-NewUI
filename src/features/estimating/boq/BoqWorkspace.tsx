@@ -58,7 +58,7 @@ export default function BoqWorkspace({
   // Until documents are processed the engine holds the built-in example,
   // as in the prototype, so the self-tests run from the start.
   const session = useBoqSession(setTab);
-  const { project, state, tests, ran, bg, toast } = session;
+  const { project, state, tests, ran, bg } = session;
   const counts: Partial<Record<BoqTab, string>> = {
     schedule: ran ? String(liveItems(project, state).length) : "0",
     review: ran ? String(reviewCount(project, state)) : "0",
@@ -139,11 +139,6 @@ export default function BoqWorkspace({
         dimensions read from drawings must be verified on site. NRM2 work
         section allocation should be confirmed by a QS.
       </footer>
-      {toast && (
-        <div className="boq-toast" role="status" key={toast.id}>
-          {toast.content}
-        </div>
-      )}
     </section>
   );
 }
