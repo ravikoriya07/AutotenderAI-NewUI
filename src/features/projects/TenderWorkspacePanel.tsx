@@ -9,6 +9,7 @@ import {
   projectTeamSelection,
 } from "../settings/companyMembers";
 import { useState } from "react";
+import { toast } from "@/shared/toast";
 import { projectStatuses, type Tender } from "./TenderIntake";
 
 const input =
@@ -47,16 +48,13 @@ export function TenderWorkspacePanel({
   const [team, setTeam] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState("");
-  const [failed, setFailed] = useState(false);
   function save(value: Tender) {
     if (!editable) return false;
     const success = onSave(value);
-    setFailed(!success);
-    setFeedback(
-      success
-        ? "Saved on this device."
-        : "Could not save in this browser. Try again.",
-    );
+    // Only form checks stay on the page; save results go to a toast.
+    setFeedback("");
+    if (success) toast.success("Saved on this device.");
+    else toast.error("Could not save in this browser. Try again.");
     return success;
   }
 
@@ -96,12 +94,10 @@ export function TenderWorkspacePanel({
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!draft.title.trim()) {
-                    setFailed(true);
                     setFeedback("Enter a project name.");
                     return;
                   }
                   if (draft.status === "Completed" && !draft.outcome) {
-                    setFailed(true);
                     setFeedback(
                       "Choose Won or Lost before completing this project.",
                     );
@@ -451,10 +447,7 @@ export function TenderWorkspacePanel({
         )}
       </fieldset>
       {feedback && (
-        <p
-          role={failed ? "alert" : "status"}
-          className={`mt-4 text-sm ${failed ? "text-rose-700" : "text-emerald-700"}`}
-        >
+        <p role="alert" className="mt-4 text-sm text-rose-700">
           {feedback}
         </p>
       )}

@@ -1,6 +1,7 @@
 import { EvaluationCriteria } from "./EvaluationCriteria";
 import { enrichTender } from "./enrichTender";
 import { TenderDocuments } from "./TenderDocuments";
+import { toast } from "@/shared/toast";
 export { TenderDocuments };
 import {
   reviewDocuments,
@@ -244,7 +245,7 @@ export function TenderIntake({
       if (active.current) setFiles(next);
     } catch (e) {
       if (active.current)
-        setError(
+        toast.error(
           e instanceof Error ? e.message : "Could not open the tender pack.",
         );
     } finally {
@@ -271,7 +272,7 @@ export function TenderIntake({
         try {
           await enrichTender(result, files, setProgress, () => active.current);
         } catch (e) {
-          setError(
+          toast.error(
             "Local review is ready. AI review: " +
               (e instanceof Error ? e.message : "unavailable"),
           );
@@ -283,7 +284,7 @@ export function TenderIntake({
       setStage("review");
     } catch (error) {
       if (!active.current) return;
-      setError(
+      toast.error(
         error instanceof Error
           ? error.message
           : "Could not read the selected files.",
@@ -497,20 +498,22 @@ export function TenderIntake({
               try {
                 await storeSources(draft.id, files, fullTexts(draft.files));
               } catch {
-                setError(
+                toast.error(
                   "Could not store the source files on this device. Free some browser storage and try again.",
                 );
                 return;
               }
             }
             if (
-              !onCreate({
+              onCreate({
                 ...draft,
                 files: compactFiles(draft.files),
                 title: draft.title.trim(),
               })
             )
-              setError(
+              toast.success("Project created.");
+            else
+              toast.error(
                 "The project could not be saved in this browser. Check available storage.",
               );
           }}
@@ -713,7 +716,7 @@ export function AttachTenderFiles({
           )
         : previous;
       if (!inputsToRead.length) {
-        setMessage(
+        toast.error(
           inputs
             ? "These documents are already attached."
             : "The original files are unavailable on this device.",
@@ -749,19 +752,22 @@ export function AttachTenderFiles({
         ...fullTexts(documents),
       };
       await storeSources(tender.id, sources, texts);
-      if (active.current)
-        setMessage(
-          onSave(result)
-            ? documents.length + " documents reviewed."
-            : "Could not save this review.",
-        );
+      if (active.current) {
+        if (onSave(result))
+          toast.success(documents.length + " documents reviewed.");
+        else toast.error("Could not save this review.");
+      }
     } catch (e) {
       if (active.current)
-        setMessage(
+        toast.error(
           e instanceof Error ? e.message : "Could not read the source files.",
         );
     } finally {
-      if (active.current) setBusy(false);
+      // The message line only shows progress while files are read.
+      if (active.current) {
+        setMessage("");
+        setBusy(false);
+      }
     }
   }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { aiAvailable, askAI } from "../../shared/ai";
+import { toast } from "@/shared/toast";
 export function SupplierContact({
   name,
   trade,
@@ -35,7 +36,9 @@ export function SupplierContact({
                 /^https?:\/\//i.test(result.source) ? result.source : "",
               );
             } catch {
-              setSuggestion("Could not look up this supplier.");
+              setSuggestion("");
+              setSource("");
+              toast.error("Could not look up this supplier.");
             } finally {
               setBusy(false);
             }

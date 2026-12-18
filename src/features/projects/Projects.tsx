@@ -67,6 +67,7 @@ import {
 } from "./TenderIntake";
 import { TenderWorkspacePanel } from "./TenderWorkspacePanel";
 import { PageLoading } from "@/shared/PageLoading";
+import { toast } from "@/shared/toast";
 
 const BidStudio = lazy(() =>
   import("../bid-studio/BidStudio").then((m) => ({ default: m.BidStudio })),
@@ -737,7 +738,6 @@ function ProjectDetail({
   const [completionOpen, setCompletionOpen] = useState(false);
   const currentResult = tender ?? result;
   const canComplete = can("editProjects") && !!(onSaveTender || onComplete);
-  const [priorityError, setPriorityError] = useState(false);
   // The full-screen studio comes from the URL (/projects/{id}/{section}).
   const studio =
     section === "bid-writing"
@@ -745,7 +745,6 @@ function ProjectDetail({
       : section === "estimating" || estimatingPageFor(section)
         ? "estimating"
         : null;
-  const [actionError, setActionError] = useState("");
   const [, refreshProgress] = useState(0);
   const projectId = tender?.id ?? "sample-" + projects.indexOf(project);
 
@@ -844,7 +843,6 @@ function ProjectDetail({
           All projects
         </button>
         <div className="flex flex-wrap justify-end gap-2">
-          {actionError && <span role="alert">{actionError}</span>}
           {canComplete &&
             status !== "Completed" &&
             status !== "Awaiting outcome" && (
@@ -859,7 +857,8 @@ function ProjectDetail({
                           estimating: false,
                         })
                       : onSubmitTender?.();
-                  setActionError(ok ? "" : "Could not save the submission.");
+                  if (ok) toast.success("Marked as submitted.");
+                  else toast.error("Could not save the submission.");
                 }}
               >
                 Mark as submitted
@@ -926,7 +925,8 @@ function ProjectDetail({
                         tender && onSaveTender
                           ? onSaveTender({ ...tender, priority: value })
                           : onChangePriority?.(value);
-                      setPriorityError(!saved);
+                      if (saved) toast.success(`Priority set to ${value}.`);
+                      else toast.error("Could not save priority.");
                     }}
                   >
                     {projectPriorities.map((option) => (
@@ -966,11 +966,6 @@ function ProjectDetail({
                 %
               </span>
             </div>
-            {priorityError && (
-              <p role="alert" className="text-xs text-rose-700">
-                Could not save priority.
-              </p>
-            )}
             <h1 className="font-display mb-2 mt-4 text-2xl [overflow-wrap:anywhere]">
               {project[0]}
             </h1>

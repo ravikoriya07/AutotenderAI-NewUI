@@ -4,6 +4,7 @@ import { lossReasons, type LossReason } from "./TenderLessons";
 import type { ProjectResult } from "./projectData";
 import type { OutcomeAttachment } from "./TenderIntake";
 import { useRoleAccess } from "../settings/roleAccess";
+import { toast } from "@/shared/toast";
 
 export function CompleteProjectDialog({
   title,
@@ -29,7 +30,6 @@ export function CompleteProjectDialog({
   const [notes, setNotes] = useState(
     existing?.lossFeedback?.notes ?? existing?.outcomeNotes ?? "",
   );
-  const [error, setError] = useState(false);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -66,9 +66,10 @@ export function CompleteProjectDialog({
                 outcome === "Won" ? notes.trim() || undefined : undefined,
               outcomeAttachment: attachment,
             })
-          )
+          ) {
+            toast.success(`Outcome saved: ${outcome}.`);
             onClose();
-          else setError(true);
+          } else toast.error("Could not save the outcome. Try again.");
         }}
       >
         <header className="flex items-start justify-between gap-3 border-b border-neutral-200 p-5">
@@ -110,7 +111,6 @@ export function CompleteProjectDialog({
                     className="accent-accent"
                     onChange={() => {
                       setOutcome(value);
-                      setError(false);
                     }}
                   />
                   {value}
@@ -226,11 +226,6 @@ export function CompleteProjectDialog({
                 </p>
               )}
             </div>
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-rose-700">
-              Could not save the outcome. Try again.
-            </p>
           )}
         </div>
         <footer className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 p-4">
