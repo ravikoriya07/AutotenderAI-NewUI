@@ -14,8 +14,9 @@ import {
   type PasswordResetRequest,
 } from "@/services/authService";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
-import { AuthField, AuthNotice } from "./AuthField";
+import { AuthField } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
+import { toast } from "@/shared/toast";
 
 /**
  * The server's link points at its own idea of the web app address; open the
@@ -33,7 +34,6 @@ function localResetPath(resetLink: string | null): string | null {
 
 /** v2 `POST /auth/forgot-password`: ask for a reset link by e-mail. */
 export function ForgotPasswordForm() {
-  const [formError, setFormError] = useState<string | null>(null);
   const [sent, setSent] = useState<PasswordResetRequest | null>(null);
   const {
     register,
@@ -45,11 +45,12 @@ export function ForgotPasswordForm() {
   });
 
   async function onSubmit(values: ForgotPasswordFormValues) {
-    setFormError(null);
     try {
-      setSent(await requestPasswordReset(values.email));
+      const result = await requestPasswordReset(values.email);
+      toast.success(result.message);
+      setSent(result);
     } catch (err) {
-      setFormError(
+      toast.error(
         axios.isAxiosError(err) && !err.response
           ? "Could not reach the server. Check your connection and try again."
           : getApiErrorDetailMessage(
@@ -73,7 +74,9 @@ export function ForgotPasswordForm() {
     const testLink = localResetPath(sent.resetLink);
     return (
       <div>
-        <AuthNotice tone="success">{sent.message}</AuthNotice>
+        <p className="mb-1.5 mt-0 text-[12px] font-semibold text-neutral-900">
+          Check your e-mail.
+        </p>
         <p className="mb-4 mt-0 text-[11px] text-neutral-500">
           The link works once and expires after 30 minutes. Asking again cancels
           the older link.
@@ -101,7 +104,6 @@ export function ForgotPasswordForm() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
-      {formError && <AuthNotice tone="error">{formError}</AuthNotice>}
       <AuthField
         label="Email"
         type="email"

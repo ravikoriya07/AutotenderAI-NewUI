@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -13,8 +12,9 @@ import {
 import { registerUser } from "@/services/authService";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import { authPath } from "@/lib/appRoutes";
-import { AuthField, AuthNotice } from "./AuthField";
+import { AuthField } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
+import { toast } from "@/shared/toast";
 
 // Same messages as the live app's RegisterForm.
 function getRegisterErrorMessage(err: unknown): string {
@@ -27,7 +27,6 @@ function getRegisterErrorMessage(err: unknown): string {
 
 export function RegisterForm({ next }: { next?: string }) {
   const router = useRouter();
-  const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -44,7 +43,6 @@ export function RegisterForm({ next }: { next?: string }) {
   });
 
   async function onSubmit(values: RegisterFormValues) {
-    setFormError(null);
     try {
       await registerUser({
         username: values.username,
@@ -52,15 +50,15 @@ export function RegisterForm({ next }: { next?: string }) {
         email: values.email,
         password: values.password,
       });
-      router.push(authPath("/login", next, { registered: "1" }));
+      toast.success("Account created. You can sign in now.");
+      router.push(authPath("/login", next));
     } catch (err) {
-      setFormError(getRegisterErrorMessage(err));
+      toast.error(getRegisterErrorMessage(err));
     }
   }
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
-      {formError && <AuthNotice tone="error">{formError}</AuthNotice>}
       <div className="grid gap-x-3 sm:grid-cols-2">
         <AuthField
           label="Username"

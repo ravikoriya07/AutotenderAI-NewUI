@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,13 +17,13 @@ import {
 } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import { safeReturnPath } from "@/lib/appRoutes";
-import { AuthField, AuthNotice } from "./AuthField";
+import { AuthField } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
+import { toast } from "@/shared/toast";
 
 /** First sign-in with a temporary password: choose your own (v2 `POST /me/password`). */
 export function SetPasswordForm({ next }: { next?: string }) {
   const router = useRouter();
-  const [formError, setFormError] = useState<string | null>(null);
   const schema = useMemo(() => setPasswordSchema(getAuthUserEmail() ?? ""), []);
   const {
     register,
@@ -39,7 +39,6 @@ export function SetPasswordForm({ next }: { next?: string }) {
   });
 
   async function onSubmit(values: SetPasswordFormValues) {
-    setFormError(null);
     try {
       const token = await changePassword(
         values.currentPassword,
@@ -48,9 +47,10 @@ export function SetPasswordForm({ next }: { next?: string }) {
       // The old token stops working now.
       setAuthToken(token);
       setMustChangePassword(false);
+      toast.success("Your new password is saved.");
       router.replace(safeReturnPath(next) ?? "/dashboard");
     } catch (err) {
-      setFormError(
+      toast.error(
         getApiErrorDetailMessage(
           err,
           "Could not change your password. Please try again.",
@@ -66,7 +66,6 @@ export function SetPasswordForm({ next }: { next?: string }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
-      {formError && <AuthNotice tone="error">{formError}</AuthNotice>}
       <AuthField
         label="Temporary password"
         type="password"

@@ -15,6 +15,7 @@ import { clearAuthSession } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import { AuthField, AuthNotice } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
+import { toast } from "@/shared/toast";
 
 const DEAD_LINK =
   "This reset link is invalid or has expired. Request a new one.";
@@ -22,7 +23,6 @@ const DEAD_LINK =
 /** v2 `POST /auth/reset-password`: the page the e-mailed link opens. */
 export function ResetPasswordForm({ token }: { token: string }) {
   const router = useRouter();
-  const [formError, setFormError] = useState<string | null>(null);
   // Wrong, used or expired link: the form is no use, offer a new link.
   const [deadLink, setDeadLink] = useState<string | null>(
     token ? null : DEAD_LINK,
@@ -37,19 +37,19 @@ export function ResetPasswordForm({ token }: { token: string }) {
   });
 
   async function onSubmit(values: ResetPasswordFormValues) {
-    setFormError(null);
     try {
       await resetPassword(token, values.newPassword);
       // Every older session of this person has ended, this browser's too.
       clearAuthSession();
-      router.replace("/login?reset=1");
+      toast.success("Your password was changed. You can now sign in.");
+      router.replace("/login");
     } catch (err) {
       if (axios.isAxiosError(err) && err.response?.status === 400) {
         setDeadLink(getApiErrorDetailMessage(err, DEAD_LINK));
         return;
       }
       // 422 (weak password) keeps the link: the person can try again here.
-      setFormError(
+      toast.error(
         axios.isAxiosError(err) && !err.response
           ? "Could not reach the server. Check your connection and try again."
           : getApiErrorDetailMessage(
@@ -85,7 +85,6 @@ export function ResetPasswordForm({ token }: { token: string }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
-      {formError && <AuthNotice tone="error">{formError}</AuthNotice>}
       <AuthField
         label="New password"
         type="password"

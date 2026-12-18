@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -14,8 +13,9 @@ import { loginUser } from "@/services/authService";
 import { setAuthAccess, setAuthSession } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import { authPath, safeReturnPath } from "@/lib/appRoutes";
-import { AuthField, AuthNotice } from "./AuthField";
+import { AuthField } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
+import { toast } from "@/shared/toast";
 
 // Same messages as the live app's LoginForm.
 function getLoginErrorMessage(err: unknown): string {
@@ -37,18 +37,8 @@ function getLoginErrorMessage(err: unknown): string {
   return getApiErrorDetailMessage(err, fallback);
 }
 
-export function LoginForm({
-  registered,
-  passwordReset = false,
-  next,
-}: {
-  registered: boolean;
-  /** Arrived from the reset-password page after a successful reset. */
-  passwordReset?: boolean;
-  next?: string;
-}) {
+export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
-  const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -59,7 +49,6 @@ export function LoginForm({
   });
 
   async function onSubmit(values: LoginFormValues) {
-    setFormError(null);
     try {
       const { token, name, email, mustChangePassword, role, permissions } =
         await loginUser({
@@ -75,25 +64,12 @@ export function LoginForm({
           : (safeReturnPath(next) ?? "/dashboard"),
       );
     } catch (err) {
-      setFormError(getLoginErrorMessage(err));
+      toast.error(getLoginErrorMessage(err));
     }
   }
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
-      {formError ? (
-        <AuthNotice tone="error">{formError}</AuthNotice>
-      ) : passwordReset ? (
-        <AuthNotice tone="success">
-          Your password was changed. You can now sign in.
-        </AuthNotice>
-      ) : (
-        registered && (
-          <AuthNotice tone="success">
-            Account created. You can sign in now.
-          </AuthNotice>
-        )
-      )}
       <AuthField
         label="Email"
         type="email"
