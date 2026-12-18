@@ -26,6 +26,9 @@ function getLoginErrorMessage(err: unknown): string {
       return "Login failed. Unexpected response from server.";
     }
   }
+  // No response at all: the server is down or the connection dropped.
+  if (axios.isAxiosError(err) && !err.response)
+    return "Could not reach the server. Check your connection and try again.";
   const fallback =
     axios.isAxiosError(err) && err.response?.status === 401
       ? "Incorrect e-mail or password."
