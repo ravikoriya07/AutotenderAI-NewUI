@@ -18,6 +18,7 @@ import {
 import { changePassword } from "@/services/authService";
 import { setAuthToken, setAuthUserName } from "@/lib/authStorage";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
+import { toast } from "@/shared/toast";
 import {
   setPasswordSchema,
   type SetPasswordFormValues,
@@ -147,21 +148,15 @@ function ProfileTab({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
   );
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
   const changed = (Object.keys(draft) as (keyof typeof draft)[]).filter(
     (k) => draft[k] !== initial[k],
   );
-  const set = (k: keyof typeof draft, v: string) => {
-    setStatus(null);
+  const set = (k: keyof typeof draft, v: string) =>
     setDraft((d) => ({ ...d, [k]: v }));
-  };
 
   async function save() {
     if (!changed.length || saving) return;
     setSaving(true);
-    setStatus(null);
     try {
       // Only the fields that changed, as the API asks.
       const next = await updateMe(
@@ -169,12 +164,11 @@ function ProfileTab({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
       );
       setAuthUserName(next.name);
       onSaved(next);
-      setStatus({ ok: true, text: "✓ Changes saved" });
+      toast.success("Changes saved");
     } catch (err) {
-      setStatus({
-        ok: false,
-        text: getApiErrorDetailMessage(err, "Could not save your changes."),
-      });
+      toast.error(
+        getApiErrorDetailMessage(err, "Could not save your changes."),
+      );
     } finally {
       setSaving(false);
     }
@@ -257,14 +251,6 @@ function ProfileTab({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
         </label>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-neutral-100 bg-neutral-50 p-4">
-        {status && (
-          <span
-            role={status.ok ? "status" : "alert"}
-            className={`text-[10px] font-semibold ${status.ok ? "text-emerald-700" : "text-rose-700"}`}
-          >
-            {status.text}
-          </span>
-        )}
         <button
           onClick={() => void save()}
           disabled={!changed.length || saving}
@@ -279,7 +265,6 @@ function ProfileTab({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
 
 function SecurityTab({ email }: { email: string }) {
   const [open, setOpen] = useState(false);
-  const [done, setDone] = useState(false);
   return (
     <section className="card p-6">
       <h2 className="font-display m-0 text-lg">Password</h2>
@@ -296,31 +281,20 @@ function SecurityTab({ email }: { email: string }) {
           </div>
           {!open && (
             <button
-              onClick={() => {
-                setDone(false);
-                setOpen(true);
-              }}
+              onClick={() => setOpen(true)}
               className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-[10px] font-semibold"
             >
               Change password
             </button>
           )}
         </div>
-        {done && !open && (
-          <p
-            role="status"
-            className="mb-0 mt-3 text-[10px] font-semibold text-emerald-700"
-          >
-            ✓ Your password was changed.
-          </p>
-        )}
         {open && (
           <ChangePasswordForm
             email={email}
             onCancel={() => setOpen(false)}
             onDone={() => {
               setOpen(false);
-              setDone(true);
+              toast.success("Your password was changed.");
             }}
           />
         )}
@@ -339,7 +313,6 @@ function ChangePasswordForm({
   onDone: () => void;
 }) {
   const schema = useMemo(() => setPasswordSchema(email, "current"), [email]);
-  const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -354,7 +327,6 @@ function ChangePasswordForm({
   });
 
   async function onSubmit(values: SetPasswordFormValues) {
-    setFormError(null);
     try {
       // Every older token is revoked: keep the one that comes back.
       setAuthToken(
@@ -362,7 +334,7 @@ function ChangePasswordForm({
       );
       onDone();
     } catch (err) {
-      setFormError(
+      toast.error(
         getApiErrorDetailMessage(err, "Could not change your password."),
       );
     }
@@ -399,14 +371,6 @@ function ChangePasswordForm({
       noValidate
       className="mt-4 grid gap-4 border-t border-neutral-100 pt-4 sm:grid-cols-3"
     >
-      {formError && (
-        <p
-          role="alert"
-          className="m-0 rounded-xl bg-rose-50 px-3 py-2.5 text-[11px] font-medium text-rose-700 sm:col-span-3"
-        >
-          {formError}
-        </p>
-      )}
       {field("currentPassword", "Current password", "current-password")}
       {field("newPassword", "New password", "new-password")}
       {field("confirmPassword", "Confirm new password", "new-password")}
@@ -447,18 +411,15 @@ const notificationRows = [
 
 function NotificationsTab() {
   const [value, setValue] = useState<MyNotifications | null>(null);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
+  const [loadError, setLoadError] = useState("");
   useEffect(() => {
     getMyNotifications().then(setValue, (err) =>
-      setStatus({
-        ok: false,
-        text: getApiErrorDetailMessage(
+      setLoadError(
+        getApiErrorDetailMessage(
           err,
           "Could not load your notification settings.",
         ),
-      }),
+      ),
     );
   }, []);
 
@@ -468,16 +429,12 @@ function NotificationsTab() {
     const before = value;
     const next = { ...value, [key]: !value[key] };
     setValue(next);
-    setStatus(null);
     try {
       setValue(await saveMyNotifications(next));
-      setStatus({ ok: true, text: "✓ Saved" });
+      toast.success("Notification settings saved.");
     } catch (err) {
       setValue(before);
-      setStatus({
-        ok: false,
-        text: getApiErrorDetailMessage(err, "Could not save that change."),
-      });
+      toast.error(getApiErrorDetailMessage(err, "Could not save that change."));
     }
   }
 
@@ -490,12 +447,12 @@ function NotificationsTab() {
             Choose which account updates you receive.
           </p>
         </div>
-        {status && (
+        {loadError && (
           <span
-            role={status.ok ? "status" : "alert"}
-            className={`text-[10px] font-semibold ${status.ok ? "text-emerald-700" : "text-rose-700"}`}
+            role="alert"
+            className="text-[10px] font-semibold text-rose-700"
           >
-            {status.text}
+            {loadError}
           </span>
         )}
       </div>

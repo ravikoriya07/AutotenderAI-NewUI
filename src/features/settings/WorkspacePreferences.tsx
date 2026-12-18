@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import { Switch } from "@/shared/Switch";
+import { toast } from "@/shared/toast";
 import {
   getWorkspacePreferences,
   saveWorkspacePreferences,
@@ -37,9 +38,6 @@ export function WorkspacePreferences({ section }: { section: string }) {
   const [draft, setDraft] = useState<WorkspacePrefs>(defaults);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
 
   const load = useCallback(() => {
     setLoadError("");
@@ -100,27 +98,23 @@ export function WorkspacePreferences({ section }: { section: string }) {
   async function save() {
     if (!changed || saving) return;
     setSaving(true);
-    setStatus(null);
     try {
       // The API wants all seven fields, so the other tabs' values go too.
       const next = await saveWorkspacePreferences(draft);
       remember(next);
       setSaved(next);
       setDraft(next);
-      setStatus({ ok: true, text: "✓ Settings saved" });
+      toast.success("Settings saved");
     } catch (err) {
-      setStatus({
-        ok: false,
-        text: getApiErrorDetailMessage(err, "Could not save these settings."),
-      });
+      toast.error(
+        getApiErrorDetailMessage(err, "Could not save these settings."),
+      );
     } finally {
       setSaving(false);
     }
   }
-  const edit = (patch: Partial<WorkspacePrefs>) => {
-    setStatus(null);
+  const edit = (patch: Partial<WorkspacePrefs>) =>
     setDraft((d) => ({ ...d, ...patch }));
-  };
 
   return (
     <form
@@ -167,14 +161,6 @@ export function WorkspacePreferences({ section }: { section: string }) {
       <button className="action-dark" disabled={!changed || saving}>
         {saving ? "Saving…" : "Save settings"}
       </button>
-      {status && (
-        <span
-          className={`ml-3 text-xs font-semibold ${status.ok ? "text-emerald-700" : "text-rose-700"}`}
-          role={status.ok ? "status" : "alert"}
-        >
-          {status.text}
-        </span>
-      )}
     </form>
   );
 }

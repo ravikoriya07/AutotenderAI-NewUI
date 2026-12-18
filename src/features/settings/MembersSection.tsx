@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import { getAuthUserEmail } from "@/lib/authStorage";
+import { toast } from "@/shared/toast";
 import {
   inviteMember,
   listMembers,
@@ -35,7 +36,8 @@ const builtInRoles = [
   "Viewer",
 ];
 
-type Notice = { ok: boolean; text: string; password?: string | null };
+/** A temporary password the admin must hand over: kept on screen until the next action. */
+type Notice = { email: string; password: string };
 type Pending = { id: string; action: "reset" | "deactivate" | "remove" };
 
 /** Keeps the project-team pickers in step with the real roster. */
@@ -99,7 +101,12 @@ export function MembersSection({
   useEffect(load, [load]);
 
   const fail = (err: unknown, fallback: string) =>
-    setNotice({ ok: false, text: getApiErrorDetailMessage(err, fallback) });
+    toast.error(getApiErrorDetailMessage(err, fallback));
+  /** The server's sentence as a toast; a temporary password stays on screen. */
+  const done = (message: string, email: string, password?: string | null) => {
+    toast.success(message);
+    if (password) setNotice({ email, password });
+  };
   const replace = (next: Member) =>
     members && changedList(members.map((m) => (m.id === next.id ? next : m)));
 
@@ -114,11 +121,7 @@ export function MembersSection({
       changedList([...members, res.member]);
       setEmail("");
       setInviteOpen(false);
-      setNotice({
-        ok: true,
-        text: res.message,
-        password: res.temporaryPassword,
-      });
+      done(res.message, res.member.email, res.temporaryPassword);
     } catch (err) {
       fail(err, "Could not send the invitation.");
     } finally {
@@ -135,7 +138,7 @@ export function MembersSection({
     try {
       const next = await updateMember(member.id, { role });
       changedList(members.map((m) => (m.id === next.id ? next : m)));
-      setNotice({ ok: true, text: `✓ ${next.name} is now ${next.role}.` });
+      toast.success(`${next.name} is now ${next.role}.`);
     } catch (err) {
       show(members);
       fail(err, "Could not change the role.");
@@ -154,29 +157,23 @@ export function MembersSection({
       if (action === "remove") {
         const message = await removeMember(member.id);
         changedList(members.filter((m) => m.id !== member.id));
-        setNotice({
-          ok: true,
-          text: message || `${member.name} was removed from the workspace.`,
-        });
+        toast.success(
+          message || `${member.name} was removed from the workspace.`,
+        );
       } else if (action === "reset") {
         const res = await resetMemberPassword(member.id);
         replace({ ...member, mustChangePassword: true });
-        setNotice({
-          ok: true,
-          text: res.message,
-          password: res.temporaryPassword,
-        });
+        done(res.message, member.email, res.temporaryPassword);
       } else {
         const next = await updateMember(member.id, {
           isActive: action === "activate",
         });
         replace(next);
-        setNotice({
-          ok: true,
-          text: next.isActive
-            ? `✓ ${next.name} can sign in again.`
-            : `✓ ${next.name} was deactivated and signed out.`,
-        });
+        toast.success(
+          next.isActive
+            ? `${next.name} can sign in again.`
+            : `${next.name} was deactivated and signed out.`,
+        );
       }
     } catch (err) {
       fail(err, "Could not update this member.");
@@ -260,30 +257,35 @@ export function MembersSection({
       )}
       {notice && (
         <div
-          role={notice.ok ? "status" : "alert"}
-          className={`border-b border-neutral-100 px-6 py-3 text-[11px] font-semibold ${!notice.ok ? "text-rose-700" : notice.password ? "text-amber-700" : "text-emerald-700"}`}
+          role="status"
+          className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-6 py-3 text-[11px] text-amber-700"
         >
-          {notice.text}
-          {notice.password && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 font-normal text-neutral-600">
-              Temporary password, shown only once:
-              <code className="rounded-lg bg-neutral-100 px-2 py-1 font-mono text-[12px] text-neutral-900">
-                {notice.password}
-              </code>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(notice.password ?? "")
-                    .then(() => setCopied(true));
-                }}
-                className="flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[10px] font-semibold"
-              >
-                <Copy className="size-3" />
-                {copied ? "Copied" : "Copy"}
-              </button>
-            </div>
-          )}
+          <span>
+            Temporary password for <b>{notice.email}</b>, shown only once:
+          </span>
+          <code className="rounded-lg bg-neutral-100 px-2 py-1 font-mono text-[12px] text-neutral-900">
+            {notice.password}
+          </code>
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard
+                ?.writeText(notice.password)
+                .then(() => {
+                  setCopied(true);
+                  toast.success("Temporary password copied.");
+                })
+                .catch(() =>
+                  toast.error(
+                    "Could not copy. Select the password and copy it.",
+                  ),
+                );
+            }}
+            className="flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[10px] font-semibold"
+          >
+            <Copy className="size-3" />
+            {copied ? "Copied" : "Copy"}
+          </button>
         </div>
       )}
       {!members ? (

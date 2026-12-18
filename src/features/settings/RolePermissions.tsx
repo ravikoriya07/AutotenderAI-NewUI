@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Plus, ShieldCheck, X } from "lucide-react";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
+import { toast } from "@/shared/toast";
 import {
   createRole,
   deleteRole,
@@ -48,7 +49,6 @@ export function RolePermissions({
   const [catalogue, setCatalogue] = useState<PermissionCatalogue | null>(null);
   const [loadError, setLoadError] = useState("");
   const [editor, setEditor] = useState<{ id: string } | null>(null);
-  const [notice, setNotice] = useState("");
 
   const show = useCallback((list: Role[]) => {
     setRoles(list);
@@ -76,7 +76,7 @@ export function RolePermissions({
 
   const changed = (list: Role[], text: string) => {
     show(list);
-    setNotice(text);
+    toast.success(text);
     onChanged?.();
   };
   const role = editor && roles?.find((r) => r.id === editor.id);
@@ -91,7 +91,6 @@ export function RolePermissions({
           disabled={!roles || !catalogue}
           className={`flex shrink-0 items-center gap-2 ${primary}`}
           onClick={() => {
-            setNotice("");
             setEditor({ id: "" });
           }}
         >
@@ -101,14 +100,6 @@ export function RolePermissions({
       <p className="mb-4 mt-1 text-xs text-neutral-500">
         Select a role to review or change its permissions.
       </p>
-      {notice && (
-        <p
-          role="status"
-          className="mb-3 mt-0 text-xs font-semibold text-emerald-700"
-        >
-          {notice}
-        </p>
-      )}
       {!roles || !catalogue ? (
         loadError ? (
           <div>
@@ -137,7 +128,6 @@ export function RolePermissions({
               aria-haspopup="dialog"
               className="flex items-start gap-3 rounded-2xl border border-neutral-200 p-3 text-left hover:border-accent/50 hover:bg-neutral-50"
               onClick={() => {
-                setNotice("");
                 setEditor({ id: r.id });
               }}
             >
@@ -174,7 +164,7 @@ export function RolePermissions({
             );
             changed(
               [...roles.filter((r) => r.isSystem), ...custom],
-              `✓ Role ${next.name} created.`,
+              `Role ${next.name} created.`,
             );
           }}
           onSaved={(next, text) => {
@@ -291,7 +281,8 @@ function RoleDialog({
     try {
       await work();
     } catch (err) {
-      setError(getApiErrorDetailMessage(err, "Could not save the role."));
+      // Shown above the dialog; the dialog stays open to fix and retry.
+      toast.error(getApiErrorDetailMessage(err, "Could not save the role."));
     } finally {
       setBusy(false);
     }
@@ -312,7 +303,7 @@ function RoleDialog({
       if (!changed) return;
       // The server may add what the ticked keys need: show its list.
       const next = await updateRolePermissions(role.id, selected);
-      onSaved(next, `✓ ${next.name} permissions saved.`);
+      onSaved(next, `${next.name} permissions saved.`);
     });
 
   return (
@@ -480,7 +471,7 @@ function RoleDialog({
                   onClick={() =>
                     void act(async () => {
                       const next = await restoreRoleDefaults(role.id);
-                      onSaved(next, `✓ ${next.name} is back to its defaults.`);
+                      onSaved(next, `${next.name} is back to its defaults.`);
                     })
                   }
                 >

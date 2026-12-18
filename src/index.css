@@ -835,3 +835,85 @@ html[data-page-motion] .page-surface {
     animation: none;
   }
 }
+
+/* App-wide toasts (src/shared/ToastHost.tsx): bottom centre, theme colours. */
+.app-toasts {
+  position: fixed;
+  inset: auto auto 24px 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(440px, calc(100vw - 24px));
+}
+.app-toasts:not(:popover-open) {
+  display: none;
+}
+.app-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  border-radius: 14px;
+  padding: 11px 10px 11px 14px;
+  background: #111110;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 14px 36px rgba(20, 18, 15, 0.22);
+  overflow-wrap: anywhere;
+}
+.app-toast-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  color: #4ade80;
+}
+.app-toast[data-kind="error"] .app-toast-icon {
+  color: #fb7185;
+}
+.app-toast-close {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.app-toast-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.dark .app-toast {
+  background: #f3f1ed;
+  color: #181815;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+.dark .app-toast-icon {
+  color: #059669;
+}
+.dark .app-toast[data-kind="error"] .app-toast-icon {
+  color: #e11d48;
+}
+.dark .app-toast-close {
+  color: rgba(24, 24, 21, 0.55);
+}
+.dark .app-toast-close:hover {
+  background: rgba(24, 24, 21, 0.08);
+  color: #181815;
+}
+/* Phones: above the bottom menu bar. */
+@media (max-width: 639px) {
+  .app-toasts {
+    bottom: 84px;
+  }
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
+import { toast } from "@/shared/toast";
 import {
   getCompany,
   saveCompany,
@@ -45,9 +46,6 @@ export function CompanySettings({
   const [draft, setDraft] = useState<CompanyInput>(empty);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
 
   const load = useCallback(() => {
     setLoadError("");
@@ -93,19 +91,15 @@ export function CompanySettings({
   async function save() {
     if (!changed || nameMissing || saving) return;
     setSaving(true);
-    setStatus(null);
     try {
       // The API wants every field on each save.
       const { id: _id, ...company } = await saveCompany(draft);
       setSaved(company);
       setDraft(company);
       onSaved?.(company.name);
-      setStatus({ ok: true, text: "✓ Changes saved" });
+      toast.success("Changes saved");
     } catch (err) {
-      setStatus({
-        ok: false,
-        text: getApiErrorDetailMessage(err, "Could not save the company."),
-      });
+      toast.error(getApiErrorDetailMessage(err, "Could not save the company."));
     } finally {
       setSaving(false);
     }
@@ -154,10 +148,9 @@ export function CompanySettings({
                 placeholder={example}
                 required={key === "name"}
                 aria-invalid={key === "name" && nameMissing}
-                onChange={(e) => {
-                  setStatus(null);
-                  setDraft((d) => ({ ...d, [key]: e.target.value }));
-                }}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, [key]: e.target.value }))
+                }
                 className="mt-2 block w-full rounded-xl border border-neutral-200 bg-white px-3 py-3 text-[11px] font-normal text-neutral-900 outline-none focus:border-blue-500"
               />
               {key === "name" && nameMissing && (
@@ -170,14 +163,6 @@ export function CompanySettings({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-neutral-100 bg-neutral-50 p-4">
-        {status && (
-          <span
-            role={status.ok ? "status" : "alert"}
-            className={`text-[10px] font-semibold ${status.ok ? "text-emerald-700" : "text-rose-700"}`}
-          >
-            {status.text}
-          </span>
-        )}
         <button
           type="submit"
           disabled={!changed || nameMissing || saving}

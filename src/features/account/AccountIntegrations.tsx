@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "@/shared/toast";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -204,7 +205,6 @@ function OutlookDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
   const [preferences, setPreferences] = useState(readPreferences);
-  const [feedback, setFeedback] = useState<"saved" | "error" | null>(null);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -300,9 +300,9 @@ function OutlookDialog({
                 event.preventDefault();
                 try {
                   localStorage.setItem(storageKey, JSON.stringify(preferences));
-                  setFeedback("saved");
+                  toast.success("Preferences saved on this device.");
                 } catch {
-                  setFeedback("error");
+                  toast.error("Could not save preferences in this browser.");
                 }
               }}
             >
@@ -332,7 +332,6 @@ function OutlookDialog({
                           ...preferences,
                           [key]: event.currentTarget.checked,
                         });
-                        setFeedback(null);
                       }}
                     />
                   </label>
@@ -344,16 +343,6 @@ function OutlookDialog({
               >
                 Save preferences
               </button>
-              {feedback && (
-                <p
-                  className="mt-2 text-xs"
-                  role={feedback === "error" ? "alert" : "status"}
-                >
-                  {feedback === "saved"
-                    ? "Preferences saved on this device."
-                    : "Could not save preferences in this browser."}
-                </p>
-              )}
             </form>
           )}
           {tab === "Capabilities" && (

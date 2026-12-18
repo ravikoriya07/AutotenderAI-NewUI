@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "../index.css";
 import { AuthGate } from "@/features/auth/AuthGate";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { ToastHost } from "@/shared/ToastHost";
 
 export const metadata: Metadata = {
   title: "AutoTender AI",
@@ -18,6 +19,7 @@ export default function RootLayout({
       </head>
       <body>
         <AuthGate>{children}</AuthGate>
+        <ToastHost />
       </body>
     </html>
   );
