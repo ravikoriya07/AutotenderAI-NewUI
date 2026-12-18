@@ -48,10 +48,13 @@ function remember(members: Member[]) {
 }
 
 export function MembersSection({
-  onMembers,
+  rolesVersion = 0,
+  onChanged,
 }: {
-  /** Called whenever the list changes, with every member. */
-  onMembers?: (members: Member[]) => void;
+  /** Bump to reload the role list, e.g. after a role was created. */
+  rolesVersion?: number;
+  /** Called after a member was invited, changed or removed. */
+  onChanged?: () => void;
 }) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [roles, setRoles] = useState<string[]>(builtInRoles);
@@ -66,32 +69,39 @@ export function MembersSection({
   const [copied, setCopied] = useState(false);
   const me = (getAuthUserEmail() ?? "").toLowerCase();
 
-  const show = useCallback(
-    (list: Member[]) => {
-      setMembers(list);
-      remember(list);
-      onMembers?.(list);
-    },
-    [onMembers],
-  );
-
-  const load = useCallback(() => {
-    setLoadError("");
+  const show = useCallback((list: Member[]) => {
+    setMembers(list);
+    remember(list);
+  }, []);
+  // After a change, so other cards (role member counts) can refresh.
+  const changedList = (list: Member[]) => {
+    show(list);
+    onChanged?.();
+  };
+  const loadRoles = useCallback(() => {
     listRoles()
       .then((list) => list.length && setRoles(list.map((r) => r.name)))
       .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (rolesVersion) loadRoles();
+  }, [rolesVersion, loadRoles]);
+
+  const load = useCallback(() => {
+    setLoadError("");
+    loadRoles();
     listMembers()
       .then(show)
       .catch((err) =>
         setLoadError(getApiErrorDetailMessage(err, "Could not load members.")),
       );
-  }, [show]);
+  }, [show, loadRoles]);
   useEffect(load, [load]);
 
   const fail = (err: unknown, fallback: string) =>
     setNotice({ ok: false, text: getApiErrorDetailMessage(err, fallback) });
   const replace = (next: Member) =>
-    members && show(members.map((m) => (m.id === next.id ? next : m)));
+    members && changedList(members.map((m) => (m.id === next.id ? next : m)));
 
   async function invite(event: FormEvent) {
     event.preventDefault();
@@ -101,7 +111,7 @@ export function MembersSection({
     setCopied(false);
     try {
       const res = await inviteMember({ email: email.trim(), role: inviteRole });
-      show([...members, res.member]);
+      changedList([...members, res.member]);
       setEmail("");
       setInviteOpen(false);
       setNotice({
@@ -124,7 +134,7 @@ export function MembersSection({
     show(members.map((m) => (m.id === member.id ? { ...m, role } : m)));
     try {
       const next = await updateMember(member.id, { role });
-      show(members.map((m) => (m.id === next.id ? next : m)));
+      changedList(members.map((m) => (m.id === next.id ? next : m)));
       setNotice({ ok: true, text: `✓ ${next.name} is now ${next.role}.` });
     } catch (err) {
       show(members);
@@ -143,7 +153,7 @@ export function MembersSection({
     try {
       if (action === "remove") {
         const message = await removeMember(member.id);
-        show(members.filter((m) => m.id !== member.id));
+        changedList(members.filter((m) => m.id !== member.id));
         setNotice({
           ok: true,
           text: message || `${member.name} was removed from the workspace.`,

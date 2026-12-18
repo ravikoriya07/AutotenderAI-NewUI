@@ -1,51 +1,85 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Plus, ShieldCheck, X } from "lucide-react";
+import { getApiErrorDetailMessage } from "@/lib/apiErrorMessage";
 import {
-  defaults,
-  groups,
-  readPermissions,
-  storageKey,
-  togglePermission,
-  useRoleAccess,
-  type Permission,
-} from "./roleAccess";
+  createRole,
+  deleteRole,
+  getPermissionCatalogue,
+  listRoles,
+  restoreRoleDefaults,
+  updateRolePermissions,
+  type PermissionCatalogue,
+  type Role,
+} from "@/services/rolesService";
+import { storageKey, useRoleAccess } from "./roleAccess";
 
 const primary =
-  "rounded-xl bg-neutral-900 px-4 py-2 text-xs font-semibold text-white";
+  "rounded-xl bg-neutral-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50";
 const secondary =
-  "rounded-xl border border-neutral-200 px-4 py-2 text-xs font-semibold hover:bg-neutral-50";
+  "rounded-xl border border-neutral-200 px-4 py-2 text-xs font-semibold hover:bg-neutral-50 disabled:opacity-50";
+
+/** Until the app reads permissions from /me, keep the local role map (used
+ * by `can` and "Preview as") in step with the server. */
+function remember(roles: Role[]) {
+  try {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify(
+        Object.fromEntries(roles.map((r) => [r.name, r.permissions])),
+      ),
+    );
+  } catch {}
+}
+
+const sameKeys = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((k) => b.includes(k));
 
 export function RolePermissions({
-  roles,
-  assignedRoles,
-  onSaved,
+  version = 0,
+  onChanged,
 }: {
-  assignedRoles: string[];
-  onSaved: () => void;
-  roles: readonly (readonly [string, string, ...string[]])[];
+  /** Bump to reload the roles, e.g. after a member's role changed. */
+  version?: number;
+  /** Called after a role was created, changed or deleted. */
+  onChanged?: () => void;
 }) {
-  const { can, preview } = useRoleAccess();
-  const [permissions, setPermissions] = useState(readPermissions);
-  const [editor, setEditor] = useState<{ role: string } | null>(null);
-  const roleCards = [
-    ...roles,
-    ...Object.keys(permissions)
-      .filter((name) => !roles.some(([role]) => role === name))
-      .map((name) => [name, "Custom role"] as const),
-  ];
+  const { preview } = useRoleAccess();
+  const [roles, setRoles] = useState<Role[] | null>(null);
+  const [catalogue, setCatalogue] = useState<PermissionCatalogue | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [editor, setEditor] = useState<{ id: string } | null>(null);
+  const [notice, setNotice] = useState("");
 
-  function persist(next: typeof permissions) {
-    if (!can("manageRoles")) return false;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      return false;
-    }
-    setPermissions(next);
-    setEditor(null);
-    onSaved();
-    return true;
-  }
+  const show = useCallback((list: Role[]) => {
+    setRoles(list);
+    remember(list);
+  }, []);
+  const load = useCallback(() => {
+    setLoadError("");
+    Promise.all([listRoles(), getPermissionCatalogue()])
+      .then(([list, cat]) => {
+        show(list);
+        setCatalogue(cat);
+      })
+      .catch((err) =>
+        setLoadError(getApiErrorDetailMessage(err, "Could not load roles.")),
+      );
+  }, [show]);
+  useEffect(load, [load]);
+  // Member counts change when members do: refresh the cards quietly.
+  useEffect(() => {
+    if (version)
+      listRoles()
+        .then(show)
+        .catch(() => {});
+  }, [version, show]);
+
+  const changed = (list: Role[], text: string) => {
+    show(list);
+    setNotice(text);
+    onChanged?.();
+  };
+  const role = editor && roles?.find((r) => r.id === editor.id);
 
   return (
     <section className="card p-5 sm:p-6">
@@ -54,8 +88,12 @@ export function RolePermissions({
         <button
           type="button"
           aria-haspopup="dialog"
+          disabled={!roles || !catalogue}
           className={`flex shrink-0 items-center gap-2 ${primary}`}
-          onClick={() => setEditor({ role: "" })}
+          onClick={() => {
+            setNotice("");
+            setEditor({ id: "" });
+          }}
         >
           <Plus size={15} /> Create role
         </button>
@@ -63,41 +101,99 @@ export function RolePermissions({
       <p className="mb-4 mt-1 text-xs text-neutral-500">
         Select a role to review or change its permissions.
       </p>
-      <div className="grid gap-2 md:grid-cols-2">
-        {roleCards.map(([name, description]) => (
-          <button
-            type="button"
-            key={name}
-            aria-haspopup="dialog"
-            className="flex items-start gap-3 rounded-2xl border border-neutral-200 p-3 text-left hover:border-accent/50 hover:bg-neutral-50"
-            onClick={() => setEditor({ role: name })}
-          >
-            <ShieldCheck className="mt-1 size-4 shrink-0 text-blue-700" />
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-sm font-semibold">
-                {name}
+      {notice && (
+        <p
+          role="status"
+          className="mb-3 mt-0 text-xs font-semibold text-emerald-700"
+        >
+          {notice}
+        </p>
+      )}
+      {!roles || !catalogue ? (
+        loadError ? (
+          <div>
+            <p className="m-0 text-xs text-rose-700" role="alert">
+              {loadError}
+            </p>
+            <button
+              onClick={load}
+              className="mt-3 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-[10px] font-semibold"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p className="m-0 text-xs text-neutral-500" role="status">
+            Loading roles…
+          </p>
+        )
+      ) : (
+        <div className="grid gap-2 md:grid-cols-2">
+          {roles.map((r) => (
+            <button
+              type="button"
+              key={r.id}
+              data-role={r.name}
+              aria-haspopup="dialog"
+              className="flex items-start gap-3 rounded-2xl border border-neutral-200 p-3 text-left hover:border-accent/50 hover:bg-neutral-50"
+              onClick={() => {
+                setNotice("");
+                setEditor({ id: r.id });
+              }}
+            >
+              <ShieldCheck className="mt-1 size-4 shrink-0 text-blue-700" />
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-semibold">
+                  {r.name}
+                </span>
+                <span className="block text-xs text-neutral-500">
+                  {r.description}
+                </span>
+                <span className="mt-1 block text-xs text-neutral-600">
+                  {r.permissions.length} enabled ·{" "}
+                  {r.memberCount === 1
+                    ? "1 member"
+                    : `${r.memberCount} members`}
+                </span>
               </span>
-              <span className="block text-xs text-neutral-500">
-                {description}
-              </span>
-              <span className="mt-1 block text-xs text-neutral-600">
-                {permissions[name]?.length ?? 0} enabled
-              </span>
-            </span>
-            <ChevronRight className="mt-1 size-4 shrink-0 text-neutral-400" />
-          </button>
-        ))}
-      </div>
-      {editor && (
+              <ChevronRight className="mt-1 size-4 shrink-0 text-neutral-400" />
+            </button>
+          ))}
+        </div>
+      )}
+      {editor && roles && catalogue && (editor.id === "" || role) && (
         <RoleDialog
-          role={editor.role}
-          permissions={permissions}
-          assignedRoles={assignedRoles}
+          role={role || null}
+          catalogue={catalogue}
           onClose={() => setEditor(null)}
-          onSave={persist}
-          onPreview={(role) => {
+          onCreated={(next) => {
             setEditor(null);
-            preview(role);
+            // Built-in first, then custom A–Z, as the server lists them.
+            const custom = [...roles.filter((r) => !r.isSystem), next].sort(
+              (a, b) => a.name.localeCompare(b.name),
+            );
+            changed(
+              [...roles.filter((r) => r.isSystem), ...custom],
+              `✓ Role ${next.name} created.`,
+            );
+          }}
+          onSaved={(next, text) => {
+            setEditor(null);
+            changed(
+              roles.map((r) => (r.id === next.id ? next : r)),
+              text,
+            );
+          }}
+          onDeleted={(id, text) => {
+            setEditor(null);
+            changed(
+              roles.filter((r) => r.id !== id),
+              text,
+            );
+          }}
+          onPreview={(name) => {
+            setEditor(null);
+            preview(name);
           }}
         />
       )}
@@ -105,45 +201,80 @@ export function RolePermissions({
   );
 }
 
+function requires(
+  key: string,
+  needed: string,
+  map: Record<string, string>,
+  depth = 0,
+): boolean {
+  const parent = map[key];
+  return (
+    !!parent &&
+    depth < 10 &&
+    (parent === needed || requires(parent, needed, map, depth + 1))
+  );
+}
+
+/** Ticking adds what a permission needs; unticking drops what needs it. */
+function toggle(
+  selected: string[],
+  key: string,
+  on: boolean,
+  all: string[],
+  map: Record<string, string>,
+) {
+  if (!on) return selected.filter((k) => k !== key && !requires(k, key, map));
+  const next = [...selected, key];
+  return all.filter(
+    (k) => next.includes(k) || next.some((s) => requires(s, k, map)),
+  );
+}
+
 function RoleDialog({
   role,
-  permissions,
-  assignedRoles,
+  catalogue,
   onClose,
-  onSave,
+  onCreated,
+  onSaved,
+  onDeleted,
   onPreview,
 }: {
-  role: string;
-  permissions: Record<string, Permission[]>;
-  assignedRoles: string[];
+  /** `null` to create a new role. */
+  role: Role | null;
+  catalogue: PermissionCatalogue;
   onClose: () => void;
-  onSave: (value: Record<string, Permission[]>) => boolean;
-  onPreview: (role: string) => void;
+  onCreated: (role: Role) => void;
+  onSaved: (role: Role, text: string) => void;
+  onDeleted: (id: string, text: string) => void;
+  onPreview: (name: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
+  const [name, setName] = useState("");
+  const [selected, setSelected] = useState<string[]>(
+    () => role?.permissions ?? [],
+  );
+  const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const creating = !role;
+  const all = catalogue.groups.flatMap((g) => g.items.map((i) => i.key));
   const search = query.trim().toLowerCase();
-  const shownGroups = groups
+  const shownGroups = catalogue.groups
     .filter((group) => category === "All" || group.name === category)
     .map((group) => ({
       ...group,
-      items: group.items.filter(([, label, detail]) =>
+      items: group.items.filter(({ label, detail }) =>
         `${label} ${detail}`.toLowerCase().includes(search),
       ),
     }))
     .filter((group) => group.items.length > 0);
-  const [name, setName] = useState("");
-  const [selected, setSelected] = useState<Permission[]>(
-    () => permissions[role] ?? [],
-  );
-  const [error, setError] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const creating = role === "";
-  const custom = !creating && !Object.hasOwn(defaults, role);
-  const changed =
-    selected.length !== (permissions[role]?.length ?? 0) ||
-    selected.some((key) => !permissions[role]?.includes(key));
+  const changed = !role || !sameKeys(selected, role.permissions);
+  const atDefaults =
+    !!role?.defaultPermissions &&
+    sameKeys(role.permissions, role.defaultPermissions) &&
+    !changed;
 
   useEffect(() => {
     const element = dialog.current;
@@ -153,22 +284,36 @@ function RoleDialog({
     };
   }, []);
 
-  function save() {
-    const title = creating ? name.trim() : role;
-    if (
-      creating &&
-      (!title ||
-        Object.keys(permissions).some(
-          (key) => key.toLowerCase() === title.toLowerCase(),
-        ) ||
-        ["__proto__", "constructor", "prototype"].includes(title.toLowerCase()))
-    ) {
-      setError("Enter a unique role name.");
-      return;
+  async function act(work: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await work();
+    } catch (err) {
+      setError(getApiErrorDetailMessage(err, "Could not save the role."));
+    } finally {
+      setBusy(false);
     }
-    if (!onSave({ ...permissions, [title]: selected }))
-      setError("Could not save permissions in this browser.");
   }
+
+  const save = () =>
+    act(async () => {
+      if (creating) {
+        if (!name.trim()) {
+          setError("Enter a role name.");
+          return;
+        }
+        onCreated(
+          await createRole({ name: name.trim(), permissions: selected }),
+        );
+        return;
+      }
+      if (!changed) return;
+      // The server may add what the ticked keys need: show its list.
+      const next = await updateRolePermissions(role.id, selected);
+      onSaved(next, `✓ ${next.name} permissions saved.`);
+    });
 
   return (
     <dialog
@@ -183,7 +328,7 @@ function RoleDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          save();
+          void save();
         }}
       >
         <header className="sticky top-0 z-10 flex items-start gap-3 border-b border-neutral-200 bg-white p-5">
@@ -198,7 +343,7 @@ function RoleDialog({
               id="role-dialog-title"
               className="font-display m-0 break-words text-lg font-bold"
             >
-              {creating ? "Create role" : role}
+              {creating ? "Create role" : role.name}
             </h3>
             <p className="m-0 text-xs text-neutral-500">
               Choose what members with this role can do.
@@ -221,6 +366,7 @@ function RoleDialog({
                 autoFocus
                 required
                 maxLength={40}
+                name="roleName"
                 value={name}
                 onChange={(event) => {
                   setName(event.currentTarget.value);
@@ -241,17 +387,19 @@ function RoleDialog({
             className="flex flex-wrap gap-2"
             aria-label="Permission categories"
           >
-            {["All", ...groups.map((group) => group.name)].map((item) => (
-              <button
-                type="button"
-                key={item}
-                aria-pressed={category === item}
-                onClick={() => setCategory(item)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === item ? "border-accent bg-blue-50 text-blue-800" : "border-neutral-200 hover:bg-neutral-50"}`}
-              >
-                {item}
-              </button>
-            ))}
+            {["All", ...catalogue.groups.map((group) => group.name)].map(
+              (item) => (
+                <button
+                  type="button"
+                  key={item}
+                  aria-pressed={category === item}
+                  onClick={() => setCategory(item)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === item ? "border-accent bg-blue-50 text-blue-800" : "border-neutral-200 hover:bg-neutral-50"}`}
+                >
+                  {item}
+                </button>
+              ),
+            )}
           </div>
           <input
             type="search"
@@ -274,22 +422,31 @@ function RoleDialog({
                   {group.name}
                 </legend>
                 <div className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
-                  {group.items.map(([key, label, detail]) => (
+                  {group.items.map(({ key, label, detail }) => (
                     <label
                       key={key}
                       className="flex min-w-0 items-start gap-2 rounded-lg p-2 text-sm hover:bg-neutral-50"
                     >
                       <input
                         type="checkbox"
+                        name={key}
                         className="mt-0.5 size-4 shrink-0 accent-accent"
                         checked={selected.includes(key)}
                         disabled={
-                          role === "Workspace owner" && key === "manageRoles"
+                          role?.name === "Workspace owner" &&
+                          key === "manageRoles"
                         }
                         onChange={(event) => {
-                          const checked = event.currentTarget.checked;
+                          const on = event.currentTarget.checked;
+                          setError("");
                           setSelected((current) =>
-                            togglePermission(current, key, checked),
+                            toggle(
+                              current,
+                              key,
+                              on,
+                              all,
+                              catalogue.prerequisites,
+                            ),
                           );
                         }}
                       />
@@ -305,38 +462,36 @@ function RoleDialog({
               </fieldset>
             ))}
           </div>
-          {!creating && (
+          {role && (
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 className={secondary}
                 disabled={changed}
-                onClick={() => onPreview(role)}
+                onClick={() => onPreview(role.name)}
               >
-                Preview as {role}
+                Preview as {role.name}
               </button>
-              <button
-                type="button"
-                className="text-xs font-semibold underline"
-                onClick={() =>
-                  setSelected(
-                    Object.hasOwn(defaults, role) ? defaults[role] : [],
-                  )
-                }
-              >
-                Restore defaults
-              </button>
-              {custom && (
+              {role.isSystem && (
+                <button
+                  type="button"
+                  className="text-xs font-semibold underline disabled:no-underline disabled:opacity-50"
+                  disabled={busy || atDefaults}
+                  onClick={() =>
+                    void act(async () => {
+                      const next = await restoreRoleDefaults(role.id);
+                      onSaved(next, `✓ ${next.name} is back to its defaults.`);
+                    })
+                  }
+                >
+                  Restore defaults
+                </button>
+              )}
+              {!role.isSystem && (
                 <button
                   type="button"
                   className="text-xs font-semibold text-rose-700"
                   onClick={() => {
-                    if (assignedRoles.includes(role)) {
-                      setError(
-                        "Reassign members with this role before deleting it.",
-                      );
-                      return;
-                    }
                     setError("");
                     setConfirmDelete(true);
                   }}
@@ -346,20 +501,22 @@ function RoleDialog({
               )}
             </div>
           )}
-          {confirmDelete && (
+          {role && confirmDelete && (
             <div className="rounded-xl border border-rose-200 p-3 text-xs">
-              <p className="mb-2">Delete {role}?</p>
+              <p className="mb-2">Delete {role.name}?</p>
               <button
                 type="button"
+                disabled={busy}
                 className="mr-3 font-semibold text-rose-700"
-                onClick={() => {
-                  if (assignedRoles.includes(role)) return;
-                  const next = Object.fromEntries(
-                    Object.entries(permissions).filter(([key]) => key !== role),
-                  );
-                  if (!onSave(next))
-                    setError("Could not delete the role in this browser.");
-                }}
+                onClick={() =>
+                  void act(async () => {
+                    const message = await deleteRole(role.id);
+                    onDeleted(
+                      role.id,
+                      message || `The role ${role.name} was deleted.`,
+                    );
+                  })
+                }
               >
                 Confirm deletion
               </button>
@@ -376,14 +533,18 @@ function RoleDialog({
         </div>
         <footer className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-neutral-200 bg-white p-4">
           <button type="button" className={secondary} onClick={onClose}>
-            Cancel
+            {creating || changed ? "Cancel" : "Close"}
           </button>
           <button
             type="submit"
             className={primary}
-            disabled={!creating && !changed}
+            disabled={busy || (!creating && !changed)}
           >
-            {creating ? "Create role" : "Save permissions"}
+            {busy && !confirmDelete
+              ? "Saving…"
+              : creating
+                ? "Create role"
+                : "Save permissions"}
           </button>
         </footer>
       </form>

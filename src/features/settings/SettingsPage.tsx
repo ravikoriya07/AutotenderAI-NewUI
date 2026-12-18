@@ -1,10 +1,9 @@
 import { WorkspacePreferences } from "./WorkspacePreferences";
 import { CompanySettings } from "./CompanySettings";
-import { defaults, readPermissions, useRoleAccess } from "./roleAccess";
+import { useRoleAccess } from "./roleAccess";
 import { RolePermissions } from "./RolePermissions";
-import { readCompanyMembers } from "./companyMembers";
 import { MembersSection } from "./MembersSection";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ChevronRight,
   Users,
@@ -25,7 +24,9 @@ export function SettingsPage({
   onTab: (tab: SettingsTab) => void;
 }) {
   const { can } = useRoleAccess();
-  const [, refreshRoles] = useState(0);
+  // Members and roles reload each other's lists after a change.
+  const [rolesVersion, setRolesVersion] = useState(0);
+  const [membersVersion, setMembersVersion] = useState(0);
   // Company and Billing are only for people who can manage members.
   const tab =
     (urlTab === "Company" || urlTab === "Billing") && !can("manageMembers")
@@ -42,23 +43,6 @@ export function SettingsPage({
       live = false;
     };
   }, []);
-  // Each member's role, so the role editor knows which roles are in use.
-  const [memberRoles, setMemberRoles] = useState(() =>
-    readCompanyMembers().map((member) => member[2]),
-  );
-  const onMembers = useCallback(
-    (list: { role: string }[]) => setMemberRoles(list.map((m) => m.role)),
-    [],
-  );
-  const roles: [string, string, string][] = [
-    ["Workspace owner", "Full access, billing and workspace security", "4"],
-    ["Bid manager", "Create projects, manage bids and approve content", "7"],
-    ["Estimator", "Quantity take-off, pricing and commercial documents", "5"],
-    ["Contributor", "Edit assigned responses and project files", "3"],
-    ["Viewer", "Read-only access to assigned projects", "1"],
-  ];
-  for (const name of Object.keys(readPermissions()))
-    if (!Object.hasOwn(defaults, name)) roles.push([name, "Custom role", ""]);
   return (
     <div className="settings-page grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
       <aside className="card h-fit p-3">
@@ -91,12 +75,16 @@ export function SettingsPage({
       <main className="space-y-4">
         {tab === "Members & roles" ? (
           <>
-            {can("manageMembers") && <MembersSection onMembers={onMembers} />}
+            {can("manageMembers") && (
+              <MembersSection
+                rolesVersion={rolesVersion}
+                onChanged={() => setMembersVersion((v) => v + 1)}
+              />
+            )}
             {can("manageRoles") && (
               <RolePermissions
-                roles={roles.filter(([name]) => Object.hasOwn(defaults, name))}
-                assignedRoles={memberRoles}
-                onSaved={() => refreshRoles((value) => value + 1)}
+                version={membersVersion}
+                onChanged={() => setRolesVersion((v) => v + 1)}
               />
             )}
           </>
