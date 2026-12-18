@@ -4,10 +4,14 @@ import { z } from "zod";
  * The v2 password rules, checked before sending: at least 10 characters, at
  * most 72 bytes, a letter and a number, not the e-mail, not the current one.
  */
-export function setPasswordSchema(email: string) {
+export function setPasswordSchema(
+  email: string,
+  /** Which password the person types first: a temporary one or their current one. */
+  kind: "temporary" | "current" = "temporary",
+) {
   return z
     .object({
-      currentPassword: z.string().min(1, "Enter your temporary password"),
+      currentPassword: z.string().min(1, `Enter your ${kind} password`),
       newPassword: z
         .string()
         .min(1, "Enter a new password")
@@ -27,7 +31,7 @@ export function setPasswordSchema(email: string) {
     )
     .refine((v) => v.newPassword !== v.currentPassword, {
       path: ["newPassword"],
-      message: "Choose a password different from the temporary one",
+      message: `Choose a password different from the ${kind} one`,
     })
     .refine((v) => v.confirmPassword === v.newPassword, {
       path: ["confirmPassword"],

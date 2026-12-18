@@ -17,6 +17,7 @@ import {
   isActiveBid,
 } from "../projects/projectData";
 import { useRoleAccess } from "../settings/roleAccess";
+import { getAuthUserName } from "@/lib/authStorage";
 
 function Counter({
   to,
@@ -341,15 +342,8 @@ function OpportunitySection({
 function Notifications() {
   const prefs = preferences(),
     { can } = useRoleAccess();
-  let name = "Ramil Veliiev";
-  try {
-    const profile = JSON.parse(
-      localStorage.getItem("autotender-account-Profile") || "{}",
-    );
-    name =
-      [profile["First name"], profile["Last name"]].filter(Boolean).join(" ") ||
-      name;
-  } catch {}
+  // The signed-in person's name, kept in step with Account → Profile.
+  const name = getAuthUserName() || "Ramil Veliiev";
   const notes: string[][] = [];
   const now = new Date();
   now.setHours(0, 0, 0, 0);

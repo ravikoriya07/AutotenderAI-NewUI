@@ -17,6 +17,12 @@ export function setAuthSession(
   setMustChangePassword(mustChangePassword);
 }
 
+/** Keeps the stored display name in step after a profile change. */
+export function setAuthUserName(name: string): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(NAME_KEY, name);
+}
+
 export function getMustChangePassword(): boolean {
   if (typeof window === "undefined") return false;
   return localStorage.getItem(MUST_CHANGE_KEY) === "1";
